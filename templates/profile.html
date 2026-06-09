@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Profile — KAIROS{% endblock %}
+
+{% block content %}
+<div class="profile-page">
+  <div class="grid-bg"></div>
+
+  <div class="profile-container">
+    <div class="profile-header">
+      <div class="profile-avatar">{{ user.name[0]|upper }}</div>
+      <h1>{{ user.name }}</h1>
+      <p class="profile-email">{{ user.email }}</p>
+      <div class="profile-level">Level {{ user.level }} · {{ user.xp }} XP · 🔥 {{ user.streak }} day streak</div>
+    </div>
+
+    <form class="profile-form" id="profileForm" onsubmit="return updateProfile(event)">
+      <div class="form-group">
+        <label for="pName">Display Name</label>
+        <input type="text" id="pName" name="name" class="inp" value="{{ user.name }}" 
+               required minlength="2" maxlength="100">
+      </div>
+
+      <div class="form-group">
+        <label for="pGoal">Learning Goal</label>
+        <input type="text" id="pGoal" name="goal" class="inp" value="{{ user.goal or '' }}" 
+               placeholder="What do you want to achieve?" maxlength="500">
+      </div>
+
+      <div class="form-group">
+        <label for="pTime">Study Time (hours/day)</label>
+        <input type="number" id="pTime" name="study_time" class="inp" value="{{ user.study_time }}" 
+               min="0.5" max="10" step="0.5">
+      </div>
+
+      <div class="form-group">
+        <label for="pEnergy">Energy Level (1-10)</label>
+        <input type="number" id="pEnergy" name="energy_level" class="inp" value="{{ user.energy_level }}" 
+               min="1" max="10" step="1">
+      </div>
+
+      <div class="form-error" id="profileError" style="display:none"></div>
+      <div class="form-success" id="profileSuccess" style="display:none"></div>
+
+      <button type="submit" class="btn btn-grad btn-full" id="profileBtn">Save Changes</button>
+    </form>
+
+    <div class="profile-danger">
+      <h3>Danger Zone</h3>
+      <a href="/logout" class="btn btn-ghost btn-full" style="border-color:rgba(239,68,68,0.4);color:#ef4444">
+        ↺ Logout
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* authHeaders() is defined in kairos.js */
+async function updateProfile(e) {
+  e.preventDefault();
+  const btn = document.getElementById('profileBtn');
+  const errorEl = document.getElementById('profileError');
+  const successEl = document.getElementById('profileSuccess');
+
+  const payload = {
+    name: document.getElementById('pName').value.trim(),
+    goal: document.getElementById('pGoal').value.trim() || null,
+    study_time: parseFloat(document.getElementById('pTime').value),
+    energy_level: parseInt(document.getElementById('pEnergy').value)
+  };
+
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  errorEl.style.display = 'none';
+  successEl.style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/auth/me', {
+      method: 'PATCH',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      throw new Error(data.detail || 'Update failed');
+    }
+
+    successEl.textContent = 'Profile updated successfully!';
+    successEl.style.display = 'block';
+    showToast('Profile updated!', 'success');
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Changes';
+  }
+  return false;
+}
+</script>
+{% endblock %}

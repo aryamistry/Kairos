@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+{% block title %}{{ city.name }} — KAIROS{% endblock %}
+
+{% block content %}
+<div class="city-page">
+  <div class="grid-bg"></div>
+  <div class="city-layout">
+
+    <!-- Header -->
+    <div class="city-header" style="background:linear-gradient(135deg,{{ city.color }}22,transparent)">
+      <a href="/dashboard" class="city-back">← Back to Map</a>
+      <div class="city-header-content">
+        <div class="city-emoji">{{ city.emoji }}</div>
+        <h1>{{ city.name }}</h1>
+        <span class="city-state-badge" style="color:{{ city.color }}">{{ city.state }}</span>
+        {% set done_count = city.topics|selectattr('id', 'in', user.completed_topics or [])|list|length %}
+        {% set pct = (done_count / city.topics|length * 100)|int %}
+        <div class="city-progress-bar">
+          <div class="prog-track">
+            <div class="prog-fill" style="width:{{ pct }}%;background:{{ city.color }}"></div>
+          </div>
+          <span class="city-progress-pct" style="color:{{ city.color }}">{{ pct }}%</span>
+        </div>
+        <div class="city-progress-meta">{{ done_count }}/{{ city.topics|length }} topics completed</div>
+      </div>
+    </div>
+
+    <!-- Today's schedule indicator -->
+    {% if today_topics %}
+    <div class="today-schedule-bar">
+      <span>📅 Today's topics:</span>
+      {% for tid in today_topics %}
+        {% set t = city.topics|selectattr('id','equalto',tid)|first %}
+        {% if t %}<span class="today-chip {% if tid in (user.completed_topics or []) %}done{% endif %}">{{ t.name }}</span>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- DEBUG PANEL - REMOVE AFTER TESTING -->
+    <div style="background: rgba(255,0,0,0.1); border: 1px solid rgba(255,0,0,0.3); padding: 10px; margin: 10px 0; border-radius: 8px; font-size: 11px; font-family: monospace;">
+      <div style="color: #ff6b6b; font-weight: bold; margin-bottom: 5px;">🔍 DEBUG INFO</div>
+      <div style="color: var(--txt3);">Total topics: {{ city.topics|length }}</div>
+      <div style="color: var(--txt3);">First topic: {{ city.topics[0].name if city.topics else 'None' }}</div>
+      <div style="color: var(--txt3);">First topic resources: {{ city.topics[0].resources|length if city.topics and city.topics[0].resources else 0 }}</div>
+      {% if city.topics and city.topics[0].resources %}
+      <div style="color: #4ade80; margin-top: 5px;">✅ Resources exist in data!</div>
+      {% else %}
+      <div style="color: #ef4444; margin-top: 5px;">❌ No resources in first topic</div>
+      {% endif %}
+    </div>
+    <!-- END DEBUG PANEL -->
+
+    <!-- Topics -->
+    <div class="topics-section">
+      <div class="topics-label">TOPICS TO LEARN</div>
+      {% for topic in city.topics %}
+      {% set is_done = topic.id in (user.completed_topics or []) %}
+      {% set quiz_ok = topic.id in (user.quiz_passed or []) %}
+      {% set is_today = topic.id in (today_topics or []) %}
+      <div class="topic-card {% if is_done %}done{% endif %} {% if is_today and not is_done %}today{% endif %}"
+           id="card-{{ topic.id }}"
+           style="background:{% if is_done %}{{ city.color }}10{% else %}transparent{% endif %}">
+
+        <div class="topic-checkbox {% if is_done %}done{% endif %}" id="chk-{{ topic.id }}">
+          {% if is_done %}
+          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6l3 3 5-5" stroke="#000" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+          {% endif %}
+        </div>
+
+        <div class="topic-info">
+          <div class="topic-name" style="color:{% if is_done %}{{ city.color }}{% else %}var(--txt){% endif %}" id="name-{{ topic.id }}">
+            {{ topic.name }}
+            {% if is_today and not is_done %}<span class="today-badge">TODAY</span>{% endif %}
+          </div>
+          <div class="topic-desc">{{ topic.desc }}</div>
+          
+          {% if topic.resources and topic.resources|length > 0 %}
+          <div class="topic-resources">
+            {% for r in topic.resources %}
+            <a href="{{ r.url }}" target="_blank" rel="noopener" class="resource-chip" style="background: rgba(0,212,170,0.15); border-color: rgba(0,212,170,0.4);">🔗 {{ r.label }}</a>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div style="color: #ef4444; font-size: 10px; margin-top: 4px;">⚠️ No resources</div>
+          {% endif %}
+          {% if quiz_ok and not is_done %}
+          <div class="quiz-passed-note" style="color:{{ city.color }}">✅ Quiz passed — click to mark complete</div>
+          {% elif not is_done %}
+          <div class="quiz-note">📝 Complete quiz to unlock this topic</div>
+          {% endif %}
+        </div>
+
+        <div class="topic-actions">
+          {% if not is_done %}
+            {% if quiz_ok %}
+            <button class="btn-mark-done" style="background:{{ city.color }}20;color:{{ city.color }};border-color:{{ city.color }}40"
+                    onclick="markDone('{{ topic.id }}', {{ city.id }})">Mark Done ✓</button>
+            {% else %}
+            <button class="btn-take-quiz" style="background:rgba(99,102,241,0.15);color:#6366F1;border-color:rgba(99,102,241,0.4)"
+                    onclick="startQuiz('{{ topic.id }}', {{ city.id }}, '{{ topic.name }}')">Take Quiz 📝</button>
+            {% endif %}
+          {% else %}
+          <span class="topic-status" style="background:{{ city.color }}20;color:{{ city.color }}">done ✓</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+      <!-- Complete City Button -->
+      {% set all_done = city.topics|selectattr('id', 'in', user.completed_topics or [])|list|length == city.topics|length %}
+      {% set all_quiz = city.topics|selectattr('id', 'in', user.quiz_passed or [])|list|length == city.topics|length %}
+      {% set is_completed = user.completed_cities and city.id in user.completed_cities %}
+      {% if all_done and all_quiz and not is_completed %}
+      <button class="btn btn-grad btn-full" onclick="completeCity({{ city.id }})" id="completeCityBtn" style="margin-top:16px">
+        🎉 Complete {{ city.name }}! +{{ city.id * 100 }} XP
+      </button>
+      {% elif is_completed %}
+      <div class="city-completed-banner" style="background:{{ city.color }}12;border-color:{{ city.color }}30;color:{{ city.color }}">
+        ✅ City Completed! +{{ city.id * 100 }} XP earned
+      </div>
+      {% elif all_done and not all_quiz %}
+      <div class="quiz-gate-notice">
+        📝 Pass all topic quizzes (80%+) to complete this city
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="city-ai-cta">
+      <a href="/chat" class="btn btn-teal btn-full">🤖 Ask AI about {{ city.name }} topics</a>
+    </div>
+  </div>
+</div>
+
+<!-- ── QUIZ MODAL ─────────────────────────────────────────────────────── -->
+<div class="quiz-overlay" id="quizOverlay" style="display:none">
+  <div class="quiz-modal">
+    <div class="quiz-header">
+      <div class="quiz-title" id="quizTitle">Quiz</div>
+      <div class="quiz-subtitle" id="quizSubtitle">Score 80% or above to unlock this topic</div>
+    </div>
+    <div class="quiz-progress-bar">
+      <div class="quiz-progress-fill" id="quizProgressFill"></div>
+    </div>
+    <div id="quizBody"></div>
+    <div class="quiz-footer" id="quizFooter"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CITY_COLOR = '{{ city.color }}';
+const CITY_ID = {{ city.id }};
+let currentAttemptId = null;
+let currentQuestions = [];
+let userAnswers = [];
+let currentQ = 0;
+let pendingMarkTopicId = null;
+let pendingMarkCityId = null;
+
+// ── Quiz flow ────────────────────────────────────────────────────────────────
+async function startQuiz(topicId, cityId, topicName) {
+  pendingMarkTopicId = topicId;
+  pendingMarkCityId = cityId;
+  showToast('Generating quiz...', 'info');
+  try {
+    const resp = await fetch('/api/quiz/start', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic_id: topicId, city_id: cityId })
+    });
+    const data = await resp.json();
+    if (!data.success) { showToast('Could not start quiz', 'error'); return; }
+    currentAttemptId = data.attempt_id;
+    currentQuestions = data.questions;
+    userAnswers = new Array(currentQuestions.length).fill(-1);
+    currentQ = 0;
+    document.getElementById('quizTitle').textContent = topicName + ' — Quiz';
+    document.getElementById('quizSubtitle').textContent = 'Score 80%+ to unlock this topic';
+    renderQuestion();
+    document.getElementById('quizOverlay').style.display = 'flex';
+  } catch(e) {
+    showToast('Error starting quiz', 'error');
+  }
+}
+
+function renderQuestion() {
+  const q = currentQuestions[currentQ];
+  const total = currentQuestions.length;
+  document.getElementById('quizProgressFill').style.width = ((currentQ / total) * 100) + '%';
+  document.getElementById('quizBody').innerHTML = `
+    <div class="quiz-q-num">Question ${currentQ + 1} of ${total}</div>
+    <div class="quiz-question">${q.q}</div>
+    <div class="quiz-options">
+      ${q.options.map((opt, i) => `
+        <button class="quiz-option" id="opt-${i}" onclick="selectOption(${i})">${opt}</button>
+      `).join('')}
+    </div>`;
+  document.getElementById('quizFooter').innerHTML = `
+    <button class="btn btn-teal" id="nextBtn" onclick="nextQuestion()" disabled>
+      ${currentQ < total - 1 ? 'Next →' : 'Submit Quiz'}
+    </button>`;
+  if (userAnswers[currentQ] >= 0) {
+    highlightSelected(userAnswers[currentQ]);
+    document.getElementById('nextBtn').disabled = false;
+  }
+}
+
+function selectOption(idx) {
+  userAnswers[currentQ] = idx;
+  highlightSelected(idx);
+  document.getElementById('nextBtn').disabled = false;
+}
+
+function highlightSelected(idx) {
+  document.querySelectorAll('.quiz-option').forEach((b, i) => {
+    b.classList.toggle('selected', i === idx);
+  });
+}
+
+async function nextQuestion() {
+  if (userAnswers[currentQ] < 0) return;
+  if (currentQ < currentQuestions.length - 1) {
+    currentQ++;
+    renderQuestion();
+  } else {
+    await submitQuiz();
+  }
+}
+
+async function submitQuiz() {
+  document.getElementById('quizFooter').innerHTML = '<div style="color:var(--txt2);text-align:center">Scoring...</div>';
+  try {
+    const resp = await fetch('/api/quiz/submit', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attempt_id: currentAttemptId, answers: userAnswers })
+    });
+    const data = await resp.json();
+    showQuizResult(data);
+  } catch(e) {
+    showToast('Error submitting quiz', 'error');
+    document.getElementById('quizOverlay').style.display = 'none';
+  }
+}
+
+function showQuizResult(data) {
+  const passed = data.passed;
+  const pct = data.score_pct;
+  document.getElementById('quizProgressFill').style.width = '100%';
+
+  let reviewHtml = '';
+  if (data.answers_correct && currentQuestions) {
+    reviewHtml += `
+      <div class="quiz-review-section" style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px;">
+        <h4 style="margin: 0 0 10px; color: var(--txt1); font-size: 1rem; text-align: left;">Question Review</h4>
+        <div class="quiz-review-list" style="display: flex; flex-direction: column; gap: 12px; text-align: left; max-height: 200px; overflow-y: auto; padding-right: 5px;">
+    `;
+
+    currentQuestions.forEach((q, i) => {
+      const userAnsIdx = userAnswers[i];
+      const correctAnsIdx = data.answers_correct[i];
+      const isCorrect = userAnsIdx === correctAnsIdx;
+
+      reviewHtml += `
+        <div class="quiz-review-item" style="background: rgba(255,255,255,0.03); border-radius: 6px; padding: 10px; border-left: 3px solid ${isCorrect ? '#00d4aa' : '#ff4a5a'}">
+          <div style="font-weight: 600; color: var(--txt1); font-size: 0.9rem; margin-bottom: 6px;">Q${i+1}: ${q.q}</div>
+          <div class="quiz-review-options" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem;">
+      `;
+
+      q.options.forEach((opt, optIdx) => {
+        let optStyle = 'color: var(--txt2); padding: 4px 6px; border-radius: 4px; display: flex; align-items: center; justify-content: space-between;';
+        let badge = '';
+        if (optIdx === correctAnsIdx) {
+          optStyle += ' background: rgba(0, 212, 170, 0.1); color: #00d4aa; font-weight: bold;';
+          badge = '✓ Correct';
+        } else if (optIdx === userAnsIdx) {
+          optStyle += ' background: rgba(255, 74, 90, 0.1); color: #ff4a5a;';
+          badge = '✗ Your Choice';
+        }
+        reviewHtml += `
+          <div style="${optStyle}">
+            <span>${opt}</span>
+            ${badge ? `<span style="font-size: 0.7rem; font-weight: bold; opacity: 0.9;">${badge}</span>` : ''}
+          </div>
+        `;
+      });
+
+      reviewHtml += `
+          </div>
+        </div>
+      `;
+    });
+
+    reviewHtml += `
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById('quizBody').innerHTML = `
+    <div class="quiz-result ${passed ? 'passed' : 'failed'}">
+      <div class="quiz-result-icon">${passed ? '🎉' : '😅'}</div>
+      <div class="quiz-result-score">${pct}%</div>
+      <div class="quiz-result-msg">${passed
+        ? 'Excellent! You passed! You can now mark this topic as done.'
+        : 'Not quite — you need 80% to pass. Review the topic and try again!'}</div>
+      <div class="quiz-result-detail">${data.correct}/${data.total} correct${data.xp_earned > 0 ? ' · +' + data.xp_earned + ' XP' : ''}</div>
+      ${reviewHtml}
+    </div>`;
+
+  document.getElementById('quizFooter').innerHTML = passed
+    ? `<button class="btn btn-grad" onclick="closeQuizAndMark()">Mark Topic Done ✓</button>`
+    : `<button class="btn btn-teal" onclick="document.getElementById('quizOverlay').style.display='none'">Review & Retry</button>`;
+
+  if (passed) {
+    const noteEl = document.querySelector('#card-' + pendingMarkTopicId + ' .quiz-note');
+    if (noteEl) noteEl.textContent = '✅ Quiz passed — click to mark complete';
+  }
+}
+
+async function closeQuizAndMark() {
+  document.getElementById('quizOverlay').style.display = 'none';
+  if (pendingMarkTopicId) {
+    await markDone(pendingMarkTopicId, pendingMarkCityId);
+  }
+}
+
+// ── Topic mark done ──────────────────────────────────────────────────────────
+async function markDone(topicId, cityId) {
+  try {
+    const resp = await fetch('/api/progress/topic', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic_id: topicId, city_id: cityId })
+    });
+    const data = await resp.json();
+    if (data.requires_quiz) {
+      // Shouldn't happen if called after quiz pass, but handle gracefully
+      showToast('Please take the quiz first', 'warning');
+      return;
+    }
+    if (data.success) {
+      showToast('+50 XP! Topic completed 🎉', 'success');
+      setTimeout(() => window.location.reload(), 600);
+    }
+  } catch(e) {
+    showToast('Error marking topic done', 'error');
+  }
+}
+
+// ── City complete ────────────────────────────────────────────────────────────
+async function completeCity(cityId) {
+  const btn = document.getElementById('completeCityBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Completing...'; }
+  try {
+    const resp = await fetch('/api/progress/city', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city_id: cityId })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showToast('City completed! +' + (cityId * 100) + ' XP 🎉', 'success');
+      setTimeout(() => window.location.href = '/dashboard', 1000);
+    } else {
+      showToast(data.detail || 'Could not complete city', 'error');
+      if (btn) { btn.disabled = false; btn.textContent = '🎉 Complete City'; }
+    }
+  } catch(e) {
+    showToast('Error completing city', 'error');
+    if (btn) { btn.disabled = false; }
+  }
+}
+
+// Close quiz on overlay click
+document.getElementById('quizOverlay').addEventListener('click', function(e) {
+  if (e.target === this) this.style.display = 'none';
+});
+</script>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title %}{% if mode == 'login' %}Login{% else %}Create Account{% endif %} — KAIROS{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="grid-bg"></div>
+  <div class="glow glow-auth-1"></div>
+  <div class="glow glow-auth-2"></div>
+
+  <div class="auth-container">
+    <a href="/" class="auth-back">← Back to home</a>
+
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo">✦ KAIROS</div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="auth-tabs">
+        <a href="/signup" class="auth-tab {% if mode == 'signup' %}active{% endif %}">Create Account</a>
+        <a href="/login" class="auth-tab {% if mode == 'login' %}active{% endif %}">Login</a>
+      </div>
+
+      <!-- Form -->
+      <form id="authForm" class="auth-form" onsubmit="return handleAuthSubmit(event)">
+        <input type="hidden" id="authMode" value="{{ mode }}">
+
+        {% if mode == 'signup' %}
+        <div class="form-group">
+          <label for="name">YOUR NAME</label>
+          <input type="text" id="name" name="name" class="inp" placeholder="Arya Sharma"
+                 required minlength="2" maxlength="100" pattern="[\w\s\-]+">
+        </div>
+        {% endif %}
+
+        <div class="form-group">
+          <label for="email">EMAIL</label>
+          <input type="email" id="email" name="email" class="inp" placeholder="you@example.com"
+                 required>
+        </div>
+
+        <div class="form-group">
+          <label for="password">PASSWORD</label>
+          <input type="password" id="password" name="password" class="inp"
+                 placeholder="{% if mode == 'signup' %}Min 6 characters{% else %}Your password{% endif %}"
+                 required minlength="{% if mode == 'signup' %}6{% else %}1{% endif %}">
+        </div>
+
+        <div class="form-error" id="authError" style="display:none"></div>
+
+        <button type="submit" class="btn btn-grad btn-full" id="authSubmitBtn">
+          {% if mode == 'signup' %}Create Account →{% else %}Login →{% endif %}
+        </button>
+      </form>
+    </div>
+
+    <p class="auth-guest-link">
+      Or <a href="/login">explore as guest</a> without an account
+    </p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* authHeaders() is defined in kairos.js — no need to redefine here */
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  const mode = document.getElementById('authMode').value;
+  const btn = document.getElementById('authSubmitBtn');
+  const errorEl = document.getElementById('authError');
+
+  const payload = {
+    email: document.getElementById('email').value.trim(),
+    password: document.getElementById('password').value
+  };
+  if (mode === 'signup') {
+    payload.name = document.getElementById('name').value.trim();
+  }
+
+  btn.disabled = true;
+  btn.textContent = mode === 'signup' ? 'Creating account...' : 'Logging in...';
+  errorEl.style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/auth/' + mode, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      throw new Error(data.detail || 'Something went wrong');
+    }
+
+    localStorage.setItem('kairos_token', data.token.access_token);
+    window.location.href = mode === 'signup' ? '/onboarding' : '/dashboard';
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = mode === 'signup' ? 'Create Account →' : 'Login →';
+  }
+  return false;
+}
+</script>
+{% endblock %}

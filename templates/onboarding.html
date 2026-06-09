@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block title %}Onboarding — KAIROS{% endblock %}
+
+{% block content %}
+<div class="onboarding-page">
+  <div class="grid-bg"></div>
+  <div class="glow glow-ob-1"></div>
+  <div class="glow glow-ob-2"></div>
+
+  <div class="ob-container">
+    <div class="ob-card">
+      <div class="ob-header">
+        <div class="ob-logo">✦ KAIROS</div>
+        <div class="ob-subtitle">PERSONALISE YOUR JOURNEY</div>
+      </div>
+
+      <!-- Progress dots -->
+      <div class="ob-progress" id="obProgress">
+        <div class="ob-dot active"></div>
+        <div class="ob-dot"></div>
+        <div class="ob-dot"></div>
+        <div class="ob-dot"></div>
+      </div>
+
+      <!-- Step 1: Goal -->
+      <div class="ob-step" id="step1">
+        <h2>Your Goal 🎯</h2>
+        <p class="ob-desc">What do you want to achieve?</p>
+        <div class="goal-options">
+          <button class="goal-btn" data-goal="Get a Full Stack Developer job 💼">Get a Full Stack Developer job 💼</button>
+          <button class="goal-btn" data-goal="Build my own startup product 🚀">Build my own startup product 🚀</button>
+          <button class="goal-btn" data-goal="Freelance as a web developer 💻">Freelance as a web developer 💻</button>
+          <button class="goal-btn" data-goal="Master backend engineering ⚙️">Master backend engineering ⚙️</button>
+          <button class="goal-btn" data-goal="Learn for personal projects 🛠️">Learn for personal projects 🛠️</button>
+          <button class="goal-btn" data-goal="Switch career into tech 🔄">Switch career into tech 🔄</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Roadmap -->
+      <div class="ob-step hidden" id="step2">
+        <h2>Choose Roadmap 🛤️</h2>
+        <p class="ob-desc">Pick the learning path for you</p>
+        <div class="roadmap-options" id="roadmapOptions"></div>
+      </div>
+
+      <!-- Step 3: Time -->
+      <div class="ob-step hidden" id="step3">
+        <h2>Study Time ⏰</h2>
+        <p class="ob-desc">How many hours per day?</p>
+        <div class="time-picker">
+          <button class="time-btn" onclick="adjustTime(-0.5)">−</button>
+          <div class="time-display">
+            <span id="timeValue">2</span>
+            <span class="time-unit">hours / day</span>
+          </div>
+          <button class="time-btn" onclick="adjustTime(0.5)">+</button>
+        </div>
+        <button class="btn btn-teal btn-full" onclick="nextStep(3)">Continue →</button>
+      </div>
+
+      <!-- Step 4: Energy -->
+      <div class="ob-step hidden" id="step4">
+        <h2>Energy Level ⚡</h2>
+        <p class="ob-desc">Rate your current motivation (1–10)</p>
+        <div class="energy-grid" id="energyGrid"></div>
+        <p class="energy-label" id="energyLabel">😊 Solid focus — great session ahead</p>
+        <button class="btn btn-grad btn-full" onclick="generateRoadmap()" id="generateBtn">
+          🤖 Generate My Roadmap!
+        </button>
+      </div>
+
+      <!-- Generating -->
+      <div class="ob-step hidden" id="stepGenerating">
+        <div class="generating-spinner"></div>
+        <div class="generating-title">GENERATING YOUR ROADMAP</div>
+        <div class="generating-status gen-pulse" id="genStatus">Analysing your goals...</div>
+        <div class="generating-dots">
+          <div class="gen-dot"></div>
+          <div class="gen-dot" style="animation-delay:0.2s"></div>
+          <div class="gen-dot" style="animation-delay:0.4s"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* authHeaders() is defined in kairos.js */
+let obData = { goal: '', roadmapType: '', time: 2, energy: 5 };
+let currentStep = 1;
+
+// Step 1: Goal selection
+document.querySelectorAll('.goal-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    obData.goal = btn.dataset.goal;
+    document.querySelectorAll('.goal-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    setTimeout(() => nextStep(1), 300);
+  });
+});
+
+// Step 2: Load roadmaps
+async function loadRoadmaps() {
+  const resp = await fetch('/api/roadmaps', { headers: authHeaders() });
+  const data = await resp.json();
+  const container = document.getElementById('roadmapOptions');
+  container.innerHTML = data.roadmaps.map(rm => `
+    <button class="roadmap-btn" data-id="${rm.id}" onclick="selectRoadmap('${rm.id}', this)">
+      <div class="roadmap-btn-name">${rm.icon} ${rm.name}</div>
+      <div class="roadmap-btn-desc">${rm.desc}</div>
+      <div class="roadmap-btn-meta">${rm.city_count} cities · ${rm.topic_count} topics</div>
+    </button>
+  `).join('');
+}
+
+function selectRoadmap(id, btn) {
+  obData.roadmapType = id;
+  document.querySelectorAll('.roadmap-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  setTimeout(() => nextStep(2), 300);
+}
+
+// Step 3: Time
+function adjustTime(delta) {
+  obData.time = Math.max(0.5, Math.min(10, obData.time + delta));
+  document.getElementById('timeValue').textContent = obData.time;
+}
+
+// Step 4: Energy
+function renderEnergy() {
+  const grid = document.getElementById('energyGrid');
+  grid.innerHTML = '';
+  for (let n = 1; n <= 10; n++) {
+    const btn = document.createElement('button');
+    btn.className = 'energy-btn' + (n <= obData.energy ? ' active' : '');
+    btn.textContent = n;
+    btn.style.background = n <= obData.energy ? `hsl(${n * 12}, 80%, 55%)` : '';
+    btn.onclick = () => { obData.energy = n; renderEnergy(); updateEnergyLabel(); };
+    grid.appendChild(btn);
+  }
+}
+
+function updateEnergyLabel() {
+  const labels = {
+    1: '😴 Low energy — gentle start', 2: '😴 Low energy — gentle start', 3: '😴 Low energy — gentle start',
+    4: '😊 Solid focus', 5: '😊 Solid focus', 6: '😊 Solid focus',
+    7: '🔥 High energy — full throttle!', 8: '🔥 High energy — full throttle!', 9: '🔥 High energy — full throttle!', 10: '🔥 High energy — full throttle!'
+  };
+  document.getElementById('energyLabel').textContent = labels[obData.energy] || '😊 Solid focus';
+}
+
+function nextStep(fromStep) {
+  document.getElementById('step' + fromStep).classList.add('hidden');
+  currentStep = fromStep + 1;
+  document.getElementById('step' + currentStep).classList.remove('hidden');
+
+  // Update progress dots
+  document.querySelectorAll('.ob-dot').forEach((d, i) => {
+    d.classList.toggle('active', i < currentStep);
+  });
+
+  if (currentStep === 2) loadRoadmaps();
+  if (currentStep === 4) { renderEnergy(); updateEnergyLabel(); }
+}
+
+async function generateRoadmap() {
+  document.getElementById('step4').classList.add('hidden');
+  document.getElementById('stepGenerating').classList.remove('hidden');
+
+  const statuses = [
+    'Analysing your goals...',
+    'Selecting optimal learning cities...',
+    'Curating topics from roadmap.sh...',
+    'Calibrating difficulty to your schedule...',
+    'Finalising your personalised roadmap...',
+  ];
+  let si = 0;
+  const interval = setInterval(() => {
+    if (si < statuses.length) document.getElementById('genStatus').textContent = statuses[si++];
+  }, 1400);
+
+  try {
+    const resp = await fetch('/api/onboarding', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        goal: obData.goal,
+        roadmap_type: obData.roadmapType,
+        time: obData.time,
+        energy: obData.energy
+      })
+    });
+    clearInterval(interval);
+    const data = await resp.json();
+    if (data.success) {
+      window.location.href = data.redirect;
+    }
+  } catch (e) {
+    clearInterval(interval);
+    showToast('Error generating roadmap. Please try again.', 'error');
+  }
+}
+/* authHeaders() is defined in kairos.js */
+</script>
+{% endblock %}

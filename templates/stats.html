@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Your Stats — KAIROS{% endblock %}
+
+{% block content %}
+<div class="stats-page">
+  <div class="grid-bg"></div>
+
+  <div class="stats-container">
+    <div class="stats-header">
+      <h1>Your Stats 📊</h1>
+      <p class="stats-subtitle">Learning progress dashboard</p>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="stat-cards-grid">
+      <div class="stat-card">
+        <div class="stat-val" style="color:var(--teal)">{{ stats.xp }}</div>
+        <div class="stat-label">TOTAL XP</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" style="color:#F59E0B">🔥 {{ stats.streak }}</div>
+        <div class="stat-label">DAY STREAK</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" style="color:var(--blue)">LVL {{ stats.level }}</div>
+        <div class="stat-label">LEVEL</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" style="color:#22C55E">{{ stats.progress_pct }}%</div>
+        <div class="stat-label">DONE</div>
+      </div>
+    </div>
+
+    <!-- Level Progress -->
+    <div class="sidebar-card">
+      <div class="level-header">
+        <span>Level {{ stats.level }} → Level {{ stats.level + 1 }}</span>
+        <span class="level-remaining">{{ stats.xp_to_next }} XP to next level</span>
+      </div>
+      <div class="prog-track" style="height:10px">
+        <div class="prog-fill" style="width:{{ (stats.xp % 500) / 5 }}%"></div>
+      </div>
+    </div>
+
+    <!-- City Progress -->
+    <div class="sidebar-card">
+      <div class="sidebar-label">CITY PROGRESS</div>
+      {% for city in stats.city_progress %}
+      <div class="city-progress-item">
+        <div class="city-progress-header">
+          <span>{{ city.emoji }} {{ city.name }} <span style="color:var(--txt3);font-size:11px">{{ city.state }}</span></span>
+          <span style="font-size:12px;color:{{ city.color }};font-family:var(--font-mono)">{{ city.done }}/{{ city.total }} · {{ city.pct }}%</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill" style="width:{{ city.pct }}%;background:{{ city.color }}"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Achievements -->
+    <div class="sidebar-card">
+      <div class="sidebar-label">ACHIEVEMENTS</div>
+      <div class="achievements-grid">
+        {% for ach in stats.achievements %}
+        <div class="achievement-card {% if ach.earned %}earned{% endif %}">
+          <span class="achievement-icon">{{ ach.icon }}</span>
+          <div class="achievement-info">
+            <div class="achievement-name">{{ ach.label }}</div>
+            <div class="achievement-desc">{{ ach.desc }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

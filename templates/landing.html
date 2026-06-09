@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}KAIROS — Your India Learning Journey{% endblock %}
+
+{% block content %}
+<div class="landing-page">
+  <div class="grid-bg"></div>
+  <div class="glow glow-1"></div>
+  <div class="glow glow-2"></div>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-badge">
+      <span>🚀 AI-POWERED LEARNING ROADMAPS</span>
+    </div>
+    <h1 class="hero-title">
+      Your Learning Journey<br>
+      <span class="gradient-text">Mapped Across India</span>
+    </h1>
+    <p class="hero-subtitle">
+      KAIROS turns roadmap.sh learning paths into a gamified journey from Kashmir to Kanyakumari. 
+      Every city = a new skill unlocked. AI generates your personal path.
+    </p>
+    <div class="hero-cta">
+      <a href="/signup" class="btn btn-grad">🚀 Start My Journey</a>
+      <a href="/roadmaps" class="btn btn-ghost">👀 Explore Roadmaps</a>
+    </div>
+    <p class="hero-note">No credit card required • Free forever • AI-generated roadmaps</p>
+  </section>
+
+  <!-- MAP PREVIEW -->
+  <section class="map-preview">
+    <div class="map-preview-inner">
+      <div class="grid-bg"></div>
+      <div class="cities-row">
+        <div class="city-preview float" style="animation-delay:0s">
+          <div class="city-icon">🏔️</div>
+          <span>Kashmir</span>
+        </div>
+        <div class="city-preview float" style="animation-delay:0.2s">
+          <div class="city-icon">🌲</div>
+          <span>Himachal</span>
+        </div>
+        <div class="city-preview float" style="animation-delay:0.4s">
+          <div class="city-icon">🏛️</div>
+          <span>Delhi</span>
+        </div>
+        <div class="city-preview float" style="animation-delay:0.6s">
+          <div class="city-icon">🕌</div>
+          <span>Agra</span>
+        </div>
+        <div class="city-preview float" style="animation-delay:0.8s">
+          <div class="city-icon">🌊</div>
+          <span>Mumbai</span>
+        </div>
+        <div class="city-preview float" style="animation-delay:1s">
+          <div class="city-icon">🌺</div>
+          <span>Bangalore</span>
+        </div>
+        <div class="city-preview float" style="animation-delay:1.2s">
+          <div class="city-icon">🌅</div>
+          <span>Kanyakumari</span>
+        </div>
+      </div>
+      <div class="map-fade"></div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="features">
+    <h2 class="section-title">Why KAIROS?</h2>
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">🤖</div>
+        <h3>AI-Generated Roadmaps</h3>
+        <p>Tell us your goal, time, and energy — AI builds a personalized learning path just for you. Not a generic template.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🗺️</div>
+        <h3>India Journey Map</h3>
+        <p>Learn from Kashmir to Kanyakumari. Each Indian city represents a skill level. Unlock cities as you progress south.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🔥</div>
+        <h3>Streak & XP System</h3>
+        <p>Earn XP, maintain streaks, level up. Gamified learning keeps you consistent when motivation dips.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🧠</div>
+        <h3>AI Coach 24/7</h3>
+        <p>Stuck on a concept? Ask your AI coach. Get explanations, code examples, study plans, and quizzes instantly.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">📊</div>
+        <h3>Progress Tracking</h3>
+        <p>Detailed stats, per-topic completion, achievement badges. See exactly how far you've come.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🛤️</div>
+        <h3>roadmap.sh Curriculum</h3>
+        <p>Built on the industry-standard roadmap.sh curriculum. Full Stack, Backend, DevOps and more.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="final-cta">
+    <div class="cta-card">
+      <div class="cta-emoji">🇮🇳</div>
+      <h2>Ready to start your journey?</h2>
+      <p>Join thousands learning through the India journey map. Free forever.</p>
+      <a href="/signup" class="btn btn-grad btn-full">🚀 Create Free Account</a>
+      <a href="/roadmaps" class="btn btn-ghost btn-full">Or explore roadmaps first →</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

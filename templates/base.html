@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/kairos.css">
+{% block head %}{% endblock %}
+</head>
+<body data-authenticated="{{ 'true' if is_authenticated else 'false' }}">
+
+<!-- NAVIGATION -->
+<nav class="main-nav">
+  <div class="nav-brand">
+    <a href="/" class="logo">✦ KAIROS</a>
+  </div>
+
+  <div class="nav-links">
+    {% if is_authenticated %}
+      <a href="/dashboard" class="nav-link {% if request.url.path == '/dashboard' %}active{% endif %}">🗺️ Map</a>
+      <a href="/schedule" class="nav-link {% if request.url.path == '/schedule' %}active{% endif %}">📅 Schedule</a>
+      <a href="/learn" class="nav-link {% if request.url.path == '/learn' %}active{% endif %}">🧠 Learn</a>
+      <a href="/stats" class="nav-link {% if request.url.path == '/stats' %}active{% endif %}">📊 Stats</a>
+      <a href="/roadmaps" class="nav-link {% if request.url.path == '/roadmaps' %}active{% endif %}">🛤️ Roadmaps</a>
+      <a href="/chat" class="nav-link {% if request.url.path == '/chat' %}active{% endif %}">🤖 AI Coach</a>
+      <a href="/profile" class="nav-link {% if request.url.path == '/profile' %}active{% endif %}">👤 {{ user.name }}</a>
+      <a href="/logout" class="nav-link logout">↺ Logout</a>
+    {% else %}
+      <a href="/" class="nav-link {% if request.url.path == '/' %}active{% endif %}">Home</a>
+      <a href="/learn" class="nav-link {% if request.url.path == '/learn' %}active{% endif %}">🧠 Learn</a>
+      <a href="/login" class="nav-link btn-teal">Login</a>
+      <a href="/signup" class="nav-link btn-grad">Get Started</a>
+    {% endif %}
+  </div>
+
+  <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Menu">☰</button>
+</nav>
+
+<!-- MOBILE MENU -->
+<div class="mobile-menu" id="mobileMenu">
+  {% if is_authenticated %}
+    <a href="/dashboard">🗺️ Map</a>
+    <a href="/schedule">📅 Schedule</a>
+    <a href="/learn">🧠 Learn</a>
+    <a href="/stats">📊 Stats</a>
+    <a href="/roadmaps">🛤️ Roadmaps</a>
+    <a href="/chat">🤖 AI Coach</a>
+    <a href="/profile">👤 Profile</a>
+    <a href="/logout">↺ Logout</a>
+  {% else %}
+    <a href="/">🏠 Home</a>
+    <a href="/login">🔑 Login</a>
+    <a href="/signup">🚀 Sign Up</a>
+  {% endif %}
+</div>
+
+<!-- MAIN CONTENT -->
+<main class="page-content">
+  {% block content %}{% endblock %}
+</main>
+
+<!-- TOAST NOTIFICATIONS -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- BURNOUT ASSESSMENT MODAL -->
+<div class="burnout-overlay" id="burnoutOverlay" style="display:none">
+  <div class="burnout-modal">
+    <div class="burnout-header">
+      <div class="burnout-icon">🌟</div>
+      <h2>Daily Check-In</h2>
+      <p>Quick check before your journey today. Takes 10 seconds.</p>
+    </div>
+    <div class="burnout-form" id="burnoutForm">
+
+      <div class="burnout-question">
+        <label>⚡ Energy Level</label>
+        <div class="burnout-scale">
+          <input type="range" id="burnoutEnergy" min="1" max="10" value="5">
+          <div class="burnout-labels">
+            <span>Exhausted</span>
+            <span class="burnout-val" id="energyValue">5</span>
+            <span>Energized</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="burnout-question">
+        <label>🔥 Motivation</label>
+        <div class="burnout-scale">
+          <input type="range" id="burnoutMotivation" min="1" max="10" value="5">
+          <div class="burnout-labels">
+            <span>Low</span>
+            <span class="burnout-val" id="motivationValue">5</span>
+            <span>High</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="burnout-question">
+        <label>😤 Stress Level</label>
+        <div class="burnout-scale">
+          <input type="range" id="burnoutStress" min="1" max="10" value="5">
+          <div class="burnout-labels">
+            <span>Relaxed</span>
+            <span class="burnout-val" id="stressValue">5</span>
+            <span>Very stressed</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="burnout-question">
+        <label>😴 Sleep Quality</label>
+        <div class="burnout-scale">
+          <input type="range" id="burnoutSleep" min="1" max="10" value="5">
+          <div class="burnout-labels">
+            <span>Poor</span>
+            <span class="burnout-val" id="sleepValue">5</span>
+            <span>Excellent</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="burnout-question">
+        <label>⏱️ Available Study Time Today</label>
+        <div class="burnout-time-chips" id="timeChips">
+          <button class="time-chip" data-val="0.25" onclick="selectTime(this)">15 min</button>
+          <button class="time-chip" data-val="0.5"  onclick="selectTime(this)">30 min</button>
+          <button class="time-chip active" data-val="1"  onclick="selectTime(this)">1 hour</button>
+          <button class="time-chip" data-val="2"  onclick="selectTime(this)">2 hours</button>
+          <button class="time-chip" data-val="4"  onclick="selectTime(this)">4+ hours</button>
+        </div>
+        <input type="hidden" id="burnoutTime" value="1">
+      </div>
+
+      <button class="btn btn-grad btn-full" onclick="submitBurnoutAssessment()">
+        Start My Journey 🚀
+      </button>
+    </div>
+
+    <div id="burnoutResult" style="display:none">
+      <div class="burnout-result-icon" id="burnoutResultIcon">😊</div>
+      <h3 id="burnoutResultTitle"></h3>
+      <p id="burnoutResultText" style="white-space:pre-line;font-size:13px;color:rgba(255,255,255,.65);line-height:1.7;margin:12px 0 20px"></p>
+      <button class="btn btn-grad btn-full" onclick="closeBurnoutModal()">Let's Go! 🚀</button>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer class="main-footer">
+  <div class="footer-inner">
+    <span class="footer-logo">✦ KAIROS</span>
+    <span class="footer-text">Built on <a href="https://roadmap.sh" target="_blank">roadmap.sh</a> curriculum · v{{ app_version }}</span>
+  </div>
+</footer>
+
+<script src="/static/kairos.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

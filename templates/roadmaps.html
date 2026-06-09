@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Roadmaps — KAIROS{% endblock %}
+
+{% block content %}
+<div class="roadmaps-page">
+  <div class="grid-bg"></div>
+
+  <div class="roadmaps-container">
+    <div class="roadmaps-header">
+      <h1>Roadmaps 🛤️</h1>
+      <p class="roadmaps-subtitle">Choose your learning path</p>
+    </div>
+
+    {% if not is_authenticated %}
+    <!-- Guest banner -->
+    <div class="guest-banner">
+      <span>👋</span>
+      <div>
+        <div style="font-weight:600;color:var(--teal)">You're browsing as a guest</div>
+        <div style="font-size:13px;color:var(--txt2);margin-top:2px">
+          <a href="/signup" style="color:var(--teal)">Create a free account</a> to track progress, earn XP, and get an AI-generated roadmap.
+        </div>
+      </div>
+      <a href="/signup" class="btn btn-grad" style="flex-shrink:0;padding:8px 18px;font-size:13px">Get Started →</a>
+    </div>
+    {% endif %}
+
+    {% if has_custom %}
+    <div class="custom-roadmap-banner">
+      <span>✨</span>
+      <div>
+        <div style="font-weight:600;color:var(--teal)">You have an AI-generated roadmap active</div>
+        <div style="font-size:13px;color:var(--txt2);margin-top:2px">Tailored to your goal</div>
+      </div>
+      <form method="post" action="/api/roadmaps/switch/web-dev" class="remove-custom-form" onsubmit="return removeCustom(event)">
+        <button type="submit" class="btn-remove-custom">Remove</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="roadmaps-grid">
+      {% for rm in roadmaps %}
+      <div class="roadmap-card {% if rm.is_active and is_authenticated %}active{% endif %}">
+        <div class="roadmap-card-header">
+          <span class="roadmap-card-icon">{{ rm.icon }}</span>
+          <div class="roadmap-card-info">
+            <div class="roadmap-card-name">{{ rm.name }}</div>
+            <div class="roadmap-card-desc">{{ rm.desc }}</div>
+          </div>
+          {% if rm.is_active and is_authenticated %}
+          <span class="roadmap-active-badge">ACTIVE</span>
+          {% endif %}
+        </div>
+        <div class="roadmap-card-meta">
+          <span>{{ rm.city_count }} cities</span>
+          <span>•</span>
+          <span>{{ rm.topic_count }} topics</span>
+          <span>•</span>
+          <a href="https://roadmap.sh/{{ rm.source.split('/')[-1] if rm.source else '' }}" target="_blank" style="color:var(--teal)">roadmap.sh ↗</a>
+        </div>
+
+        {% if is_authenticated %}
+          {% if not rm.is_active %}
+          <form method="post" action="/api/roadmaps/switch/{{ rm.id }}" onsubmit="return confirmSwitch(event, '{{ rm.name }}')">
+            <button type="submit" class="btn btn-teal btn-full" style="margin-top:12px">Switch to {{ rm.name }}</button>
+          </form>
+          {% endif %}
+        {% else %}
+          <!-- Guest: prompt to sign up -->
+          <a href="/signup" class="btn btn-ghost btn-full" style="margin-top:12px">
+            🔒 Sign up to start this roadmap
+          </a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* authHeaders() is defined in kairos.js */
+function confirmSwitch(e, name) {
+  if (!confirm('Switch to ' + name + '? This will reset your current city progress.')) {
+    e.preventDefault();
+    return false;
+  }
+  e.preventDefault();
+  const form = e.target;
+  fetch(form.action, {
+    method: 'POST',
+    headers: authHeaders()
+  }).then(r => r.json()).then(data => {
+    if (data.success) window.location.href = data.redirect;
+  });
+  return false;
+}
+
+function removeCustom(e) {
+  e.preventDefault();
+  if (!confirm('Remove your AI-generated roadmap?')) return false;
+  fetch(e.target.action, {
+    method: 'POST',
+    headers: authHeaders()
+  }).then(r => r.json()).then(data => {
+    if (data.success) window.location.reload();
+  });
+  return false;
+}
+</script>
+{% endblock %}

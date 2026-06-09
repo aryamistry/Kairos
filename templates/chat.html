@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}AI Coach — KAIROS{% endblock %}
+
+{% block content %}
+<div class="chat-page">
+  <div class="grid-bg"></div>
+
+  <div class="chat-layout">
+    <!-- Chat Header -->
+    <div class="chat-header">
+      <div class="chat-avatar">🤖</div>
+      <div class="chat-info">
+        <div class="chat-name">KAIROS AI Coach</div>
+        <div class="chat-status">● ONLINE</div>
+      </div>
+      <a href="/dashboard" class="chat-close">×</a>
+    </div>
+
+    <!-- Messages -->
+    <div class="chat-messages" id="chatMessages">
+      {% if not messages %}
+      <div class="msg ai" id="welcomeMsg">
+        <b>Namaste {{ user.name }}! 🙏</b><br><br>
+        I'm your KAIROS AI Coach — fully aware of your schedule, progress, and learning goals.<br><br>
+        {% set pending_count = (today_schedule.pending | length) if today_schedule else 0 %}
+        {% set done_count = (today_schedule.done | length) if today_schedule else 0 %}
+        {% if pending_count > 0 %}
+        📅 You have <b>{{ pending_count }} topic(s)</b> pending today. Ask me to start teaching, explain a concept, or build your study plan!
+        {% else %}
+        ✅ You've completed today's schedule! Ask me to explain concepts, quiz you, or help you get ahead.
+        {% endif %}
+        <br><br>What would you like to do?
+      </div>
+      {% else %}
+        {% for msg in messages %}
+        <div class="msg {{ msg.role }}">
+          {{ msg.content | replace('\n', '<br>') | safe }}
+        </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+
+    <!-- Input -->
+    <div class="chat-input-area">
+      <div class="chat-input-wrap">
+        <textarea id="chatInput" placeholder="Ask anything..." rows="1" 
+                  onkeydown="chatKey(event)" oninput="autoResize(this)"></textarea>
+        <button onclick="sendChat()" class="chat-send-btn">↑</button>
+      </div>
+      <div class="quick-prompts" id="quickPrompts">
+        <button class="quick-chip" onclick="sendQuick("Let's start today's topics")">▶ Let's start</button>
+        <button class="quick-chip" onclick="sendQuick('What is my plan for today?')">📅 Today's plan</button>
+        <button class="quick-chip" onclick="sendQuick('Explain my current topic with examples')">💡 Explain topic</button>
+        <button class="quick-chip" onclick="sendQuick('Give me a quiz on today\\'s topics')">📝 Quiz me</button>
+        <button class="quick-chip" onclick="sendQuick('I am feeling exhausted today')">😴 I\\'m tired</button>
+        <button class="quick-chip" onclick="sendQuick('How am I doing overall?')">📊 My progress</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const chatMessages = document.getElementById('chatMessages');
+const chatInput = document.getElementById('chatInput');
+
+// In-memory history for clean context passing to Gemini
+const chatHistory = [];
+
+// Pre-populate history from server-rendered messages
+document.querySelectorAll('.msg').forEach(m => {
+  if (m.id === 'welcomeMsg') return;
+  chatHistory.push({
+    role: m.classList.contains('user') ? 'user' : 'assistant',
+    content: m.innerText.trim()
+  });
+});
+
+function scrollToBottom() {
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+scrollToBottom();
+
+function chatKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendChat();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function sendQuick(text) {
+  chatInput.value = text;
+  sendChat();
+}
+
+async function sendChat() {
+  const text = chatInput.value.trim();
+  if (!text) return;
+
+  chatInput.value = '';
+  autoResize(chatInput);
+
+  // Hide quick prompts after first message
+  document.getElementById('quickPrompts').style.display = 'none';
+
+  // Add user message to DOM and history
+  addMessage('user', text);
+  chatHistory.push({ role: 'user', content: text });
+
+  // Show typing indicator
+  const typingId = 'typing_' + Date.now();
+  addMessage('ai', '<span class="typing-dots">●●●</span>', typingId);
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: text,
+        history: chatHistory.slice(-12)  // last 12 turns for context
+      })
+    });
+
+    const data = await resp.json();
+    document.getElementById(typingId)?.remove();
+
+    const reply = data.response || "I couldn't generate a response. Please try again.";
+    addMessage('ai', reply);
+    chatHistory.push({ role: 'assistant', content: reply });
+
+  } catch (e) {
+    document.getElementById(typingId)?.remove();
+    addMessage('ai', "I'm having trouble connecting right now 😅 Please try again in a moment.");
+  }
+}
+
+function addMessage(role, content, id) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
+  if (id) div.id = id;
+  div.innerHTML = formatMessage(content);
+  chatMessages.appendChild(div);
+  scrollToBottom();
+}
+
+function formatMessage(text) {
+  // Support markdown-like formatting
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+    .replace(/\*(.*?)\*/g, '<i style="color:var(--txt2)">$1</i>')
+    .replace(/`(.*?)`/g, '<code style="background:rgba(0,212,170,0.12);padding:1px 5px;border-radius:3px;font-family:var(--font-mono);font-size:12px">$1</code>')
+    .replace(/^#{1,3}\s(.+)$/gm, '<b style="font-size:16px;color:var(--teal)">$1</b>')
+    .replace(/^[-•]\s(.+)$/gm, '&nbsp;&nbsp;• $1')
+    .replace(/\n/g, '<br>');
+}
+</script>
+{% endblock %}

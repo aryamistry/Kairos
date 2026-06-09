@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}My Schedule — KAIROS{% endblock %}
+
+{% block content %}
+<div class="schedule-page">
+  <div class="grid-bg"></div>
+  <div class="schedule-container">
+
+    <div class="schedule-header">
+      <div>
+        <h1>📅 Your Learning Schedule</h1>
+        <p class="schedule-subtitle">{{ user.name }}'s journey — {{ user.study_time }}h/day</p>
+      </div>
+      <button class="burnout-btn-top" onclick="triggerBurnout()">😮‍💨 Feeling burnt out?</button>
+    </div>
+
+    {% if not user.daily_schedule %}
+    <div class="schedule-empty">
+      <div style="font-size:48px;margin-bottom:16px">🗺️</div>
+      <h2>No schedule yet</h2>
+      <p>Complete onboarding to generate your personalised schedule.</p>
+      <a href="/onboarding" class="btn btn-grad" style="margin-top:16px">Start Onboarding →</a>
+    </div>
+    {% else %}
+
+    <!-- Stats bar -->
+    <div class="schedule-stats">
+      <div class="sched-stat">
+        <span class="sched-stat-val" id="daysTotal">—</span>
+        <span class="sched-stat-label">Total Days</span>
+      </div>
+      <div class="sched-stat">
+        <span class="sched-stat-val" id="daysLeft">—</span>
+        <span class="sched-stat-label">Days Left</span>
+      </div>
+      <div class="sched-stat">
+        <span class="sched-stat-val" id="daysDone">—</span>
+        <span class="sched-stat-label">Days Done</span>
+      </div>
+      <div class="sched-stat">
+        <span class="sched-stat-val" id="daysMissed" style="color:#ef4444">—</span>
+        <span class="sched-stat-label">Missed</span>
+      </div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="schedule-timeline" id="scheduleTimeline">
+      <!-- Rendered by JS below -->
+    </div>
+
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let SCHEDULE = {{ user.daily_schedule | tojson if user.daily_schedule else '{}' }};
+let COMPLETED_TOPICS = new Set({{ (user.completed_topics or []) | tojson }});
+let QUIZ_PASSED = new Set({{ (user.quiz_passed or []) | tojson }});
+const TOPIC_MAP = {{ topic_map | tojson }};
+const TODAY = new Date().toISOString().split('T')[0];
+
+// Refresh state from server on page load
+async function refreshScheduleState() {
+  try {
+    const resp = await fetch('/api/auth/me', { headers: authHeaders() });
+    if (resp.ok) {
+      const data = await resp.json();
+      COMPLETED_TOPICS = new Set(data.completed_topics || []);
+      QUIZ_PASSED = new Set(data.quiz_passed || []);
+      if (data.today_schedule) {
+        // Merge server schedule with existing
+        Object.assign(SCHEDULE, data.today_schedule);
+      }
+      renderSchedule();
+    }
+  } catch(e) {
+    console.warn('Schedule refresh failed:', e);
+  }
+}
+
+// Call on page load
+refreshScheduleState();
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00');
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function renderSchedule() {
+  const timeline = document.getElementById('scheduleTimeline');
+  if (!timeline) return;
+
+  const entries = Object.entries(SCHEDULE).sort(([a], [b]) => a.localeCompare(b));
+
+  let totalDays = entries.length;
+  let daysDone = 0;
+  let daysMissed = 0;
+
+  let html = '';
+  entries.forEach(([dateStr, topicIds], idx) => {
+    const dayNum = idx + 1;
+    const isToday = dateStr === TODAY;
+    const isPast = dateStr < TODAY;
+    const isFuture = dateStr > TODAY;
+
+    const allDone = topicIds.length > 0 && topicIds.every(t => COMPLETED_TOPICS.has(t));
+    const isMissed = isPast && !allDone && topicIds.length > 0;
+
+    if (allDone && isPast) daysDone++;
+    if (isMissed) daysMissed++;
+
+    let dayClass = 'sched-day';
+    if (isToday) dayClass += ' today';
+    else if (allDone) dayClass += ' done';
+    else if (isMissed) dayClass += ' missed';
+    else if (isFuture) dayClass += ' future';
+
+    let statusIcon = isFuture ? '○' : allDone ? '✅' : isMissed ? '⚠️' : isToday ? '📍' : '○';
+
+    html += `<div class="${dayClass}" id="day-${dateStr}">
+      <div class="sched-day-header">
+        <div class="sched-day-num">Day ${dayNum}</div>
+        <div class="sched-day-date">${formatDate(dateStr)}</div>
+        <div class="sched-day-status">${statusIcon}</div>
+      </div>`;
+
+    if (topicIds.length === 0) {
+      html += `<div class="sched-day-empty">Rest day 🌿</div>`;
+    } else {
+      topicIds.forEach(tid => {
+        const topic = TOPIC_MAP[tid];
+        if (!topic) return;
+        const done = COMPLETED_TOPICS.has(tid);
+        const quizOk = QUIZ_PASSED.has(tid);
+        
+        html += `<div class="sched-topic-card ${done ? 'done' : quizOk ? 'quiz-ok' : ''}">
+          <div class="sched-topic-header">
+            <span class="sched-topic-dot" style="background:${topic.city_color}"></span>
+            <span class="sched-topic-name">${topic.name}</span>
+            <span class="sched-topic-status">${done ? '✓' : quizOk ? '📝' : ''}</span>
+          </div>
+          <div class="sched-topic-city" style="color:${topic.city_color}">${topic.city_name}</div>`;
+        
+        // ✅ NEW: Show description
+        if (topic.desc) {
+          html += `<div class="sched-topic-desc">${topic.desc}</div>`;
+        }
+        
+        // ✅ NEW: Show resources
+        if (topic.resources && topic.resources.length > 0) {
+          html += `<div class="sched-topic-resources">`;
+          topic.resources.forEach(res => {
+            html += `<a href="${res.url}" target="_blank" rel="noopener" class="sched-resource-chip" title="${res.label}">🔗 ${res.label}</a>`;
+          });
+          html += `</div>`;
+        }
+        
+        html += `</div>`;
+      });
+    }
+
+    if (isToday && topicIds.length > 0) {
+      const firstCityId = topicIds.map(t => TOPIC_MAP[t]?.city_id).filter(Boolean)[0] || 1;
+      html += `<a href="/city/${firstCityId}" class="sched-go-btn">Study Now →</a>`;
+    }
+
+    html += `</div>`;
+  });
+
+  timeline.innerHTML = html;
+
+  // Update stats
+  document.getElementById('daysTotal').textContent = totalDays;
+  document.getElementById('daysLeft').textContent = Math.max(0, totalDays - entries.filter(([d]) => d <= TODAY).length);
+  document.getElementById('daysDone').textContent = daysDone;
+  document.getElementById('daysMissed').textContent = daysMissed;
+
+  // Scroll to today
+  const todayEl = document.getElementById('day-' + TODAY);
+  if (todayEl) setTimeout(() => todayEl.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+}
+
+async function triggerBurnout() {
+  const msg = prompt("Tell us how you're feeling:", "I'm feeling burnt out today");
+  if (msg === null) return;
+  const resp = await fetch('/api/schedule/burnout', {
+    method: 'POST',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: msg || "I'm feeling burnt out today" })
+  });
+  const data = await resp.json();
+  if (data.success) {
+    showToast(data.message + ' (' + data.topics_moved + ' topics moved)', 'info');
+    setTimeout(() => window.location.reload(), 1800);
+  }
+}
+
+renderSchedule();
+</script>
+{% endblock %}

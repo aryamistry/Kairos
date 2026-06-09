@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kairos — AI Learning Coach</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/kairos.css">
+<link rel="stylesheet" href="/static/learn.css">
+</head>
+<body class="learn-body">
+
+<!-- NAVIGATION -->
+<nav class="main-nav">
+  <div class="nav-brand">
+    <a href="/" class="logo">✦ KAIROS</a>
+  </div>
+
+  <div class="nav-links">
+    {% if is_authenticated %}
+      <a href="/dashboard" class="nav-link {% if request.url.path == '/dashboard' %}active{% endif %}">🗺️ Map</a>
+      <a href="/schedule" class="nav-link {% if request.url.path == '/schedule' %}active{% endif %}">📅 Schedule</a>
+      <a href="/learn" class="nav-link {% if request.url.path == '/learn' %}active{% endif %}">🧠 Learn</a>
+      <a href="/stats" class="nav-link {% if request.url.path == '/stats' %}active{% endif %}">📊 Stats</a>
+      <a href="/roadmaps" class="nav-link {% if request.url.path == '/roadmaps' %}active{% endif %}">🛤️ Roadmaps</a>
+      <a href="/chat" class="nav-link {% if request.url.path == '/chat' %}active{% endif %}">🤖 AI Coach</a>
+      <a href="/profile" class="nav-link {% if request.url.path == '/profile' %}active{% endif %}">👤 {{ user.name }}</a>
+      <a href="/logout" class="nav-link logout">↺ Logout</a>
+    {% else %}
+      <a href="/" class="nav-link {% if request.url.path == '/' %}active{% endif %}">Home</a>
+      <a href="/learn" class="nav-link {% if request.url.path == '/learn' %}active{% endif %}">🧠 Learn</a>
+      <a href="/login" class="nav-link btn-teal">Login</a>
+      <a href="/signup" class="nav-link btn-grad">Get Started</a>
+    {% endif %}
+  </div>
+
+  <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Menu">☰</button>
+</nav>
+
+<!-- MOBILE MENU -->
+<div class="mobile-menu" id="mobileMenu">
+  {% if is_authenticated %}
+    <a href="/dashboard">🗺️ Map</a>
+    <a href="/schedule">📅 Schedule</a>
+    <a href="/learn">🧠 Learn</a>
+    <a href="/stats">📊 Stats</a>
+    <a href="/roadmaps">🛤️ Roadmaps</a>
+    <a href="/chat">🤖 AI Coach</a>
+    <a href="/profile">👤 Profile</a>
+    <a href="/logout">↺ Logout</a>
+  {% else %}
+    <a href="/">🏠 Home</a>
+    <a href="/login">🔑 Login</a>
+    <a href="/signup">🚀 Sign Up</a>
+  {% endif %}
+</div>
+
+<div class="learn-app" id="learnApp" style="height: calc(100vh - 60px);">
+
+  <!-- HEADER -->
+  <header class="learn-header" id="learnHeader">
+    <div class="learn-header-left">
+      <a href="/" class="learn-logo">✦ KAIROS</a>
+      <span class="learn-mode-badge" id="modeBadge" style="display:none"></span>
+    </div>
+    <div class="learn-header-right">
+      <span class="learn-streak" id="streakBadge" style="display:none"></span>
+      <span class="learn-progress" id="progressBadge" style="display:none"></span>
+      <button class="learn-reset-btn" onclick="confirmReset()" title="Reset all data">↺</button>
+    </div>
+  </header>
+
+  <!-- CHAT WINDOW -->
+  <div class="learn-chat-window" id="chatWindow">
+    <!-- Messages injected here -->
+  </div>
+
+  <!-- TYPING INDICATOR -->
+  <div class="learn-typing" id="typingIndicator" style="display:none">
+    <div class="learn-typing-avatar">K</div>
+    <div class="learn-typing-dots"><span></span><span></span><span></span></div>
+  </div>
+
+  <!-- INPUT BAR -->
+  <div class="learn-input-bar" id="inputBar">
+    <textarea
+      id="chatInput"
+      class="learn-input"
+      placeholder="Type a message..."
+      rows="1"
+      onkeydown="handleInputKey(event)"
+      oninput="autoResizeInput(this)"
+    ></textarea>
+    <button class="learn-send-btn" id="sendBtn" onclick="sendUserMessage()">↑</button>
+  </div>
+
+</div>
+
+<!-- TOAST -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="/static/kairos.js"></script>
+<script type="module">
+import { loadProfile, saveProfile, loadProgress, saveProgress, loadSession, saveSession, clearAll } from '/static/js/storage.js';
+import { processMessage } from '/static/js/stateMachine.js';
+import { processOnboardingMessage, getOnboardingStep1 } from '/static/js/onboarding.js';
+import { estimateTime } from '/static/js/kb.js';
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let profile = loadProfile();
+let progress = loadProgress();
+let session = loadSession();
+let currentState = session.state || 'GREET';
+let onboardingTemp = {};
+let isBotTyping = false;
+let pendingQuizTopic = null;
+let pendingQuizMode = null;
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+async function boot() {
+  updateHeader();
+
+  // Re-surface snoozed topics whose date has passed
+  const today = new Date();
+  const stillSnoozed = (progress.snoozed_topics || []).filter(s => new Date(s.resurface_date) > today);
+  if (stillSnoozed.length !== (progress.snoozed_topics || []).length) {
+    progress.snoozed_topics = stillSnoozed;
+    saveProgress(progress);
+  }
+
+  // ✅ NEW: Check if onboarding is complete
+  if (!session.onboarding_complete) {
+    currentState = 'ONBOARDING_1';
+    await botSay(getOnboardingStep1());
+    return;
+  }
+
+  // ✅ RETURNING USER: Skip to energy check directly
+  const name = profile.name || '';
+  const greeting = name ? `Welcome back, ${name}! 👋` : 'Welcome back! 👋';
+  const completed = (progress.completed_topics || []).length;
+  const streak = session.streak_count || 0;
+  
+  let statsMsg = '';
+  if (completed > 0 || streak > 0) {
+    statsMsg = '\n\n';
+    if (streak > 0) statsMsg += `🔥 ${streak} day streak | `;
+    if (completed > 0) statsMsg += `${completed} topics completed`;
+  }
+
+  await botSay({
+    type: 'text',
+    text: `${greeting}${statsMsg}\n\nReady for today's session?\n\nHow exhausted are you right now?`,
+    options: ['Fresh 💚', 'A bit tired 🟡', 'Tired 🟠', 'Very exhausted 🔴'],
+    option_values: ['1', '4', '7', '9'],
+  });
+  
+  currentState = 'ENERGY_CHECK';
+}
+
+// ── Header ────────────────────────────────────────────────────────────────────
+function updateHeader() {
+  const streak = session.streak_count || 0;
+  const streakEl = document.getElementById('streakBadge');
+  if (streak > 0) {
+    streakEl.textContent = `🔥 ${streak}`;
+    streakEl.style.display = 'inline-flex';
+  }
+
+  const completed = (progress.completed_topics || []).length;
+  const progEl = document.getElementById('progressBadge');
+  if (completed > 0) {
+    progEl.textContent = `${completed} done`;
+    progEl.style.display = 'inline-flex';
+  }
+}
+
+function showModeBadge(mode) {
+  const el = document.getElementById('modeBadge');
+  const labels = {
+    DEEP_WORK: '⚡ Deep Work', FOCUSED: '🎯 Focused', SPRINT: '⚡ Sprint',
+    BALANCED: '⚖️ Balanced', LIGHT_LEARN: '🌤 Light', REVISION: '🔄 Revision',
+    MICRO_NEW: '⚡ Micro', MICRO_REVISION: '🔄 Micro Rev', REST: '💤 Rest', SKIP: '⏭ Skip',
+  };
+  el.textContent = labels[mode] || mode;
+  el.style.display = 'inline-flex';
+}
+
+// ── Message rendering ─────────────────────────────────────────────────────────
+function addMessage(html, isBot, id) {
+  const win = document.getElementById('chatWindow');
+  const wrap = document.createElement('div');
+  wrap.className = isBot ? 'learn-msg bot' : 'learn-msg user';
+  if (id) wrap.id = id;
+
+  if (isBot) {
+    wrap.innerHTML = `<div class="learn-avatar">K</div><div class="learn-bubble">${html}</div>`;
+  } else {
+    wrap.innerHTML = `<div class="learn-bubble">${escHtml(html)}</div>`;
+  }
+
+  win.appendChild(wrap);
+  win.scrollTop = win.scrollHeight;
+  return wrap;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+          .replace(/\n/g,'<br>');
+}
+
+function mdToHtml(s) {
+  return s
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/`(.*?)`/g, '<code>$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+function showTyping() {
+  document.getElementById('typingIndicator').style.display = 'flex';
+  document.getElementById('chatWindow').scrollTop = 99999;
+}
+function hideTyping() {
+  document.getElementById('typingIndicator').style.display = 'none';
+}
+
+async function botSay(response) {
+  showTyping();
+  await delay(400 + Math.random() * 300);
+  hideTyping();
+
+  if (!response) return;
+
+  if (response.type === 'text' || !response.type) {
+    const html = mdToHtml(response.text || '');
+    addMessage(html, true);
+    if (response.options?.length) {
+      renderOptions(response.options, response.option_values, response.free_input);
+    }
+    return;
+  }
+
+  if (response.type === 'topic_cards') {
+    for (const topic of response.topics) {
+      renderTopicCard(topic);
+    }
+    return;
+  }
+
+  if (response.type === 'quiz_request') {
+    await startQuiz(response.slug, response.mode);
+    return;
+  }
+
+  if (response.type === 'session_wrap') {
+    renderSessionWrap(response);
+    return;
+  }
+
+  if (response.type === 'checklist') {
+    renderChecklist(response);
+    return;
+  }
+
+  if (response.type === 'onboarding_delegate') {
+    // handled by onboarding module
+    return;
+  }
+
+  // Fallback: plain text
+  if (response.text) {
+    addMessage(mdToHtml(response.text), true);
+  }
+}
+
+// ── Options ───────────────────────────────────────────────────────────────────
+function renderOptions(options, values, freeInput) {
+  const win = document.getElementById('chatWindow');
+  const wrap = document.createElement('div');
+  wrap.className = 'learn-options';
+
+  options.forEach((label, i) => {
+    const val = values?.[i] ?? label;
+    const btn = document.createElement('button');
+    btn.className = 'learn-option-btn';
+    btn.textContent = label;
+    btn.onclick = () => {
+      // Disable all options
+      wrap.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.remove('active'); });
+      btn.classList.add('active');
+      sendUserMessage(val, label);
+    };
+    wrap.appendChild(btn);
+  });
+
+  win.appendChild(wrap);
+  win.scrollTop = win.scrollHeight;
+}
+
+// ── Topic Card ────────────────────────────────────────────────────────────────
+function renderTopicCard(topic) {
+  const res = topic.resources || {};
+  const articles = res.articles || [];
+  const videos = res.videos || [];
+  const courses = res.courses || [];
+  const other = res.other || res.feeds || [];
+
+  let resourcesHtml = '';
+  if (articles.length) {
+    resourcesHtml += `<div class="tc-res-row"><span class="tc-res-icon">📄</span><div class="tc-res-links">`;
+    articles.forEach(a => { resourcesHtml += `<a href="${a.url}" target="_blank" rel="noopener">${escHtml(a.title)}</a>`; });
+    resourcesHtml += `</div></div>`;
+  }
+  if (videos.length) {
+    resourcesHtml += `<div class="tc-res-row"><span class="tc-res-icon">▶️</span><div class="tc-res-links">`;
+    videos.forEach(v => { resourcesHtml += `<a href="${v.url}" target="_blank" rel="noopener">${escHtml(v.title)}</a>`; });
+    resourcesHtml += `</div></div>`;
+  }
+  if (courses.length) {
+    resourcesHtml += `<div class="tc-res-row"><span class="tc-res-icon">🎓</span><div class="tc-res-links">`;
+    courses.forEach(c => { resourcesHtml += `<a href="${c.url}" target="_blank" rel="noopener">${escHtml(c.title)}</a>`; });
+    resourcesHtml += `</div></div>`;
+  }
+  if (other.length) {
+    resourcesHtml += `<div class="tc-res-row"><span class="tc-res-icon">🔗</span><div class="tc-res-links">`;
+    other.forEach(o => { resourcesHtml += `<a href="${o.url}" target="_blank" rel="noopener">${escHtml(o.title)}</a>`; });
+    resourcesHtml += `</div></div>`;
+  }
+
+  const cardId = `tc-${topic.slug}`;
+  const html = `
+<div class="topic-card-learn" id="${cardId}">
+  <div class="tc-header">
+    <div class="tc-title">${escHtml(topic.title)}</div>
+    <div class="tc-mode">${escHtml(topic.mode || '')}</div>
+  </div>
+  <div class="tc-desc">${escHtml(topic.description || '')}</div>
+  ${resourcesHtml ? `<div class="tc-resources">${resourcesHtml}</div>` : ''}
+  <div class="tc-meta">
+    <span class="tc-time">⏱ ~${topic.estimated_minutes || 15} min</span>
+    <span class="tc-why">💡 ${escHtml(topic.why_today || '')}</span>
+  </div>
+  <div class="tc-actions">
+    <button class="tc-done-btn" onclick="markTopicDone('${topic.slug}', '${cardId}')">Mark as Done ✓</button>
+    <button class="tc-snooze-btn" onclick="snoozeTopicCard('${topic.slug}', '${cardId}')">Snooze for Later</button>
+  </div>
+</div>`;
+
+  addMessage(html, true);
+}
+
+window.markTopicDone = async function(slug, cardId) {
+  const card = document.getElementById(cardId);
+  if (card) {
+    card.querySelector('.tc-actions').innerHTML = '<span style="color:var(--teal)">✓ Marked as done — loading quiz...</span>';
+  }
+  
+  // Background sync if logged in
+  const token = localStorage.getItem('kairos_token');
+  if (token) {
+    try {
+      const titleEl = card ? card.querySelector('.tc-title') : null;
+      const title = titleEl ? titleEl.textContent.trim() : slug;
+      
+      await fetch('/api/progress/chatbot/complete', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ topic_title: title, topic_slug: slug })
+      });
+    } catch(e) {
+      console.warn("Chatbot progress sync failed:", e);
+    }
+  }
+
+  await handleState('COMPLETION_CHECK', 'done');
+};
+
+window.snoozeTopicCard = async function(slug, cardId) {
+  const card = document.getElementById(cardId);
+  if (card) {
+    card.querySelector('.tc-actions').innerHTML = '<span style="color:var(--txt3)">Snoozed...</span>';
+  }
+  await handleState('COMPLETION_CHECK', 'snooze');
+};
+
+// ── Quiz ──────────────────────────────────────────────────────────────────────
+async function startQuiz(slug, mode) {
+  pendingQuizTopic = slug;
+  pendingQuizMode = mode;
+
+  // Fetch topic data from KB
+  const { getTopicBySlug } = await import('/static/js/kb.js');
+  const topic = await getTopicBySlug(profile.roadmap || 'frontend', slug);
+  if (!topic) {
+    addMessage("Couldn't load quiz for this topic. Moving on!", true);
+    await handleState('QUIZ', 'skip');
+    return;
+  }
+
+  // Get previous result for this slug
+  const prevResult = (progress.quiz_history || [])
+    .filter(h => h.slug === slug)
+    .slice(-1)[0]?.result ?? null;
+
+  showTyping();
+  try {
+    const resp = await fetch('/api/learn/quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic_slug: slug,
+        topic_title: topic.title,
+        topic_description: topic.description || '',
+        mode: mode,
+        previous_result: prevResult,
+      }),
+    });
+    const data = await resp.json();
+    hideTyping();
+    renderQuizCard(data, slug);
+  } catch (e) {
+    hideTyping();
+    addMessage("Quiz generation failed — let's skip this one.", true);
+    await handleState('QUIZ', 'skip');
+  }
+}
+
+function renderQuizCard(quiz, slug) {
+  const isMCQ = quiz.type === 'mcq';
+  let html = `<div class="quiz-card-learn" id="qc-${slug}">`;
+  html += `<div class="qc-label">${isMCQ ? '📝 Quiz' : '🃏 Flashcard'}</div>`;
+  html += `<div class="qc-question">${escHtml(quiz.question)}</div>`;
+
+  if (isMCQ && quiz.options?.length) {
+    html += `<div class="qc-options">`;
+    quiz.options.forEach((opt, i) => {
+      html += `<button class="qc-option" onclick="answerQuiz('${slug}', '${escAttr(opt)}', '${escAttr(quiz.correct)}', '${escAttr(quiz.explanation)}', this, '${escAttr(quiz.type)}')">${escHtml(opt)}</button>`;
+    });
+    html += `</div>`;
+  } else {
+    // Flashcard
+    html += `<div class="qc-flashcard-reveal" id="fc-${slug}" style="display:none">
+      <div class="qc-answer">${escHtml(quiz.correct)}</div>
+      <div class="qc-explanation">${escHtml(quiz.explanation)}</div>
+      <div class="qc-fc-actions">
+        <button class="qc-correct-btn" onclick="recordQuizResult('${slug}', 'correct')">✓ Got it</button>
+        <button class="qc-wrong-btn" onclick="recordQuizResult('${slug}', 'wrong')">✗ Didn't get it</button>
+      </div>
+    </div>
+    <button class="qc-reveal-btn" onclick="revealFlashcard('${slug}')">Tap to reveal answer</button>`;
+  }
+
+  html += `<button class="qc-skip-link" onclick="recordQuizResult('${slug}', 'skip')">Skip quiz</button>`;
+  html += `</div>`;
+
+  addMessage(html, true);
+}
+
+function escAttr(s) {
+  return (s || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+window.revealFlashcard = function(slug) {
+  document.getElementById(`fc-${slug}`).style.display = 'block';
+  const revealBtn = document.querySelector(`#qc-${slug} .qc-reveal-btn`);
+  if (revealBtn) revealBtn.style.display = 'none';
+};
+
+window.answerQuiz = async function(slug, chosen, correct, explanation, btn, type) {
+  const card = document.getElementById(`qc-${slug}`);
+  if (!card) return;
+
+  // Disable all options
+  card.querySelectorAll('.qc-option').forEach(b => b.disabled = true);
+
+  const isCorrect = chosen === correct;
+  btn.classList.add(isCorrect ? 'correct' : 'wrong');
+
+  // Show correct answer if wrong
+  if (!isCorrect) {
+    card.querySelectorAll('.qc-option').forEach(b => {
+      if (b.textContent === correct) b.classList.add('correct');
+    });
+  }
+
+  // Show explanation
+  const expDiv = document.createElement('div');
+  expDiv.className = 'qc-explanation-shown';
+  expDiv.innerHTML = `${isCorrect ? '✅' : '❌'} ${escHtml(explanation)}`;
+  card.appendChild(expDiv);
+
+  await delay(800);
+  await recordQuizResult(slug, isCorrect ? 'correct' : 'wrong');
+};
+
+window.recordQuizResult = async function(slug, result) {
+  await handleState('QUIZ', result);
+};
+
+// ── Session Wrap ──────────────────────────────────────────────────────────────
+function renderSessionWrap(data) {
+  const html = `
+<div class="session-wrap-learn">
+  <div class="sw-title">Session Complete ✅</div>
+  <div class="sw-stats">
+    <div class="sw-stat"><span class="sw-val">${data.topics_covered}</span><span class="sw-label">Topics</span></div>
+    <div class="sw-stat"><span class="sw-val" style="color:var(--teal)">${data.quiz_correct}</span><span class="sw-label">Correct</span></div>
+    ${data.quiz_wrong > 0 ? `<div class="sw-stat"><span class="sw-val" style="color:#F59E0B">${data.quiz_wrong}</span><span class="sw-label">Review</span></div>` : ''}
+    ${data.streak > 0 ? `<div class="sw-stat"><span class="sw-val" style="color:#F59E0B">🔥 ${data.streak}</span><span class="sw-label">Streak</span></div>` : ''}
+  </div>
+  ${data.next_topic ? `<div class="sw-next">Tomorrow: <strong>${escHtml(data.next_topic)}</strong></div>` : ''}
+  <div class="sw-closing">${escHtml(data.closing_line)}</div>
+  <button class="sw-new-session-btn" onclick="startNewSession()">Start Another Session</button>
+</div>`;
+  addMessage(html, true);
+}
+
+window.startNewSession = async function() {
+  currentState = 'ENERGY_CHECK';
+  addMessage("Let's go again! How are you feeling?", true);
+};
+
+// ── Checklist (onboarding step 2b) ────────────────────────────────────────────
+function renderChecklist(data) {
+  const id = 'checklist-ob';
+  let html = `<div class="ob-checklist" id="${id}">`;
+  html += `<div class="ob-checklist-label">${escHtml(data.text)}</div>`;
+  html += `<div class="ob-checklist-count" id="cl-count">0 selected</div>`;
+  html += `<div class="ob-checklist-items">`;
+  data.topics.forEach(t => {
+    html += `<label class="ob-cl-item">
+      <input type="checkbox" value="${escAttr(t.slug)}" onchange="updateChecklistCount()">
+      <span>${escHtml(t.title)}</span>
+    </label>`;
+  });
+  html += `</div>`;
+  html += `<button class="ob-cl-confirm" onclick="confirmChecklist('${id}')">Confirm Selection</button>`;
+  html += `</div>`;
+  addMessage(html, true);
+}
+
+window.updateChecklistCount = function() {
+  const checked = document.querySelectorAll('.ob-checklist input:checked').length;
+  const el = document.getElementById('cl-count');
+  if (el) el.textContent = `${checked} selected`;
+};
+
+window.confirmChecklist = async function(id) {
+  const checked = [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+  const card = document.getElementById(id);
+  if (card) card.querySelector('.ob-cl-confirm').disabled = true;
+  await handleOnboarding(JSON.stringify(checked));
+};
+
+// ── Input handling ────────────────────────────────────────────────────────────
+window.handleInputKey = function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendUserMessage();
+  }
+};
+
+window.autoResizeInput = function(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+};
+
+window.sendUserMessage = async function(value, displayLabel) {
+  if (isBotTyping) return;
+  const input = document.getElementById('chatInput');
+  const msg = value ?? input.value.trim();
+  const display = displayLabel ?? msg;
+  if (!msg) return;
+
+  input.value = '';
+  autoResizeInput(input);
+  addMessage(display, false);
+
+  if (currentState.startsWith('ONBOARDING_')) {
+    await handleOnboarding(msg);
+  } else {
+    await handleState(currentState, msg);
+  }
+};
+
+// ── State handler ─────────────────────────────────────────────────────────────
+async function handleState(state, msg) {
+  isBotTyping = true;
+  setInputDisabled(true);
+
+  try {
+    const result = await processMessage(msg, state, profile, progress, session);
+
+    currentState = result.nextState;
+    session = { ...session, ...result.updatedSession };
+    progress = { ...progress, ...result.updatedProgress };
+
+    if (result.sideEffect === 'SAVE' || result.sideEffect === 'SESSION_DONE' || result.sideEffect === 'QUIZ_DONE') {
+      saveSession(session);
+      saveProgress(progress);
+    }
+
+    if (result.sideEffect === 'SESSION_DONE') {
+      updateStreak();
+      saveSession(session);
+    }
+
+    if (session.current_mode) showModeBadge(session.current_mode);
+    updateHeader();
+
+    await botSay(result.botResponse);
+
+  } catch (e) {
+    console.error('State machine error:', e);
+    addMessage("Something went wrong. Let's try again — how are you feeling today?", true);
+    currentState = 'ENERGY_CHECK';
+  } finally {
+    isBotTyping = false;
+    setInputDisabled(false);
+  }
+}
+
+// ── Onboarding handler ────────────────────────────────────────────────────────
+async function handleOnboarding(msg) {
+  isBotTyping = true;
+  setInputDisabled(true);
+
+  try {
+    const { processOnboardingMessage } = await import('/static/js/onboarding.js');
+    const result = await processOnboardingMessage(msg, currentState, onboardingTemp);
+
+    currentState = result.nextStep;
+    onboardingTemp = result.updatedTemp;
+
+    if (currentState === 'ENERGY_CHECK') {
+      // Onboarding complete — reload state
+      profile = loadProfile();
+      progress = loadProgress();
+      session = loadSession();
+      updateHeader();
+    }
+
+    await botSay(result.botResponse);
+
+  } catch (e) {
+    console.error('Onboarding error:', e);
+    addMessage("Something went wrong during setup. Let me restart.", true);
+    currentState = 'ONBOARDING_1';
+    const { getOnboardingStep1 } = await import('/static/js/onboarding.js');
+    await botSay(getOnboardingStep1());
+  } finally {
+    isBotTyping = false;
+    setInputDisabled(false);
+  }
+}
+
+// ── Streak calculation ────────────────────────────────────────────────────────
+function updateStreak() {
+  const todayStr = new Date().toISOString().split('T')[0];
+  const lastDate = session.last_session_date;
+
+  if (lastDate === todayStr) return; // already counted today
+
+  if (!lastDate) {
+    session.streak_count = 1;
+  } else {
+    const last = new Date(lastDate);
+    const now = new Date();
+    const diffDays = Math.floor((now - last) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 1) {
+      session.streak_count = (session.streak_count || 0) + 1;
+    } else if (diffDays === 2 && !session.grace_day_used) {
+      session.grace_day_used = true;
+      session.streak_count = (session.streak_count || 0) + 1;
+    } else if (diffDays > 1) {
+      session.streak_count = 1;
+      session.grace_day_used = false;
+    }
+  }
+
+  session.last_session_date = todayStr;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function setInputDisabled(disabled) {
+  document.getElementById('chatInput').disabled = disabled;
+  document.getElementById('sendBtn').disabled = disabled;
+}
+
+function delay(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+window.confirmReset = function() {
+  if (confirm('Reset all Kairos learning data? This cannot be undone.')) {
+    clearAll();
+    window.location.reload();
+  }
+};
+
+// ── Toast (reuse from kairos.js pattern) ─────────────────────────────────────
+window.showLearnToast = function(msg, type = 'info') {
+  const c = document.getElementById('toastContainer');
+  if (!c) return;
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3500);
+};
+
+// ── Start ─────────────────────────────────────────────────────────────────────
+boot();
+</script>
+</body>
+</html>

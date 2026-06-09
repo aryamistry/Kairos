@@ -1,0 +1,694 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — KAIROS{% endblock %}
+
+{% block head %}
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   KAIROS ADVENTURE TRAIL — Premium Redesign
+   Route = Hero · India = Atmosphere · Journey = Focus
+═══════════════════════════════════════════════════════════════ */
+
+/* ── Layout ──────────────────────────────────────────────────── */
+.dashboard-page{min-height:calc(100vh - 48px)}
+.dashboard-layout{display:flex;flex-direction:row;height:calc(100vh - 48px);overflow:hidden}
+.trail-pane{flex:1 1 0;min-width:0;overflow-y:auto;overflow-x:hidden;position:relative}
+.resize-handle{flex:0 0 6px;width:6px;cursor:col-resize;background:transparent;z-index:10;transition:background .15s;display:flex;align-items:center;justify-content:center}
+.resize-handle:hover,.resize-handle.dragging{background:rgba(139,92,246,.2)}
+.resize-handle-bar{width:2px;height:60px;background:rgba(139,92,246,.3);border-radius:2px;transition:all .15s}
+.resize-handle:hover .resize-handle-bar,.resize-handle.dragging .resize-handle-bar{background:#8b5cf6;height:80px}
+.sidebar-pane{flex:0 0 300px;min-width:260px;max-width:340px;overflow-y:auto;overflow-x:hidden;padding:12px 14px;background:rgba(6,8,20,.95);border-left:1px solid rgba(139,92,246,.2)}
+
+/* ── Adventure Canvas ────────────────────────────────────────── */
+.adventure-canvas{
+  position:relative;min-height:calc(100vh - 48px);width:100%;
+  background:
+    radial-gradient(ellipse 80% 50% at 30% 10%,rgba(59,130,246,.12) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 40% at 75% 40%,rgba(139,92,246,.10) 0%,transparent 55%),
+    radial-gradient(ellipse 50% 60% at 20% 75%,rgba(6,182,212,.08) 0%,transparent 55%),
+    radial-gradient(ellipse 70% 50% at 65% 85%,rgba(168,85,247,.10) 0%,transparent 60%),
+    linear-gradient(170deg,#050814 0%,#080c1e 25%,#0a0d1f 50%,#070b19 75%,#060814 100%);
+  overflow:hidden;
+}
+
+/* Layer 1 — faint India silhouette (pure atmosphere, 7% opacity) */
+.india-ghost{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:min(420px,85%);height:auto;opacity:.07;pointer-events:none;
+  filter:blur(1.5px);
+}
+
+/* Layer 2 — stars */
+.stars-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.star{position:absolute;border-radius:50%;background:#fff;animation:twinkle var(--d,3s) ease-in-out infinite var(--delay,0s)}
+@keyframes twinkle{0%,100%{opacity:var(--min,.15)}50%{opacity:var(--max,.7)}}
+
+/* Layer 3 — floating particles */
+@keyframes floatUp{0%{transform:translateY(0) scale(1);opacity:.6}100%{transform:translateY(-120px) scale(.3);opacity:0}}
+.particle{position:absolute;border-radius:50%;pointer-events:none;animation:floatUp var(--pd,6s) ease-in infinite var(--pdelay,0s)}
+
+/* ── Adventure Header ────────────────────────────────────────── */
+.adv-header{
+  position:relative;z-index:10;padding:20px 28px 0;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+  flex-wrap:wrap;
+}
+.adv-title-block{}
+.adv-title{font-size:19px;font-weight:800;color:#fff;font-family:var(--font-logo);letter-spacing:1px;margin:0}
+.adv-title em{font-style:normal;background:linear-gradient(90deg,#6366f1,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.adv-subtitle{font-size:11px;color:#7c6fff;font-family:var(--font-mono);margin-top:3px;letter-spacing:1px}
+.adv-motivation{
+  margin-top:10px;padding:10px 14px;
+  background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);
+  border-radius:10px;font-size:11px;color:rgba(255,255,255,.55);line-height:1.6;
+  max-width:200px;
+}
+.adv-motivation strong{color:#a78bfa}
+
+/* compass in top-right */
+.adv-compass{
+  flex-shrink:0;width:52px;height:52px;position:relative;
+  background:rgba(255,255,255,.04);border:1px solid rgba(139,92,246,.25);
+  border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:22px;
+}
+.adv-compass-n{
+  position:absolute;top:-18px;left:50%;transform:translateX(-50%);
+  font-size:10px;font-family:var(--font-mono);color:#7c6fff;letter-spacing:1px;
+}
+
+/* ── Journey Route (SVG-based adventure trail) ───────────────── */
+.trail-svg-wrap{
+  position:relative;z-index:5;
+  display:flex;align-items:flex-start;justify-content:center;
+  padding:10px 20px 24px;
+}
+.trail-svg{width:100%;max-width:540px;height:auto;display:block;overflow:visible}
+
+/* Route glow layers */
+@keyframes routePulse{0%,100%{opacity:.35}50%{opacity:.65}}
+@keyframes dashMove{to{stroke-dashoffset:-28}}
+@keyframes dashMoveFast{to{stroke-dashoffset:-24}}
+.route-glow{animation:routePulse 3s ease-in-out infinite}
+.route-anim{animation:dashMove 2s linear infinite}
+.route-anim-fast{animation:dashMoveFast 1.2s linear infinite}
+
+/* Node rings */
+@keyframes ringPulse{0%{r:20;opacity:.5}70%{r:34;opacity:0}100%{r:34;opacity:0}}
+@keyframes nodeFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.node-ring-anim{animation:ringPulse 2s ease-out infinite}
+.node-float{animation:nodeFloat 2.5s ease-in-out infinite}
+
+/* ── City Cards (HTML overlay, left/right alternating) ───────── */
+.trail-cards-layer{
+  position:relative;z-index:6;
+  padding:0 20px 32px;
+  display:flex;flex-direction:column;gap:0;
+}
+
+/* Each row: connector dot + card */
+.trail-row{
+  display:flex;align-items:center;gap:0;
+  min-height:70px;
+  position:relative;
+}
+.trail-row:nth-child(odd) .trail-card{margin-left:auto;margin-right:0}
+.trail-row:nth-child(even) .trail-card{margin-left:0;margin-right:auto}
+
+/* vertical connector */
+.trail-connector{
+  position:absolute;left:50%;transform:translateX(-50%);
+  top:0;bottom:0;width:2px;
+  background:linear-gradient(180deg,transparent,rgba(139,92,246,.25),transparent);
+  pointer-events:none;
+}
+
+/* city card */
+.trail-card{
+  position:relative;z-index:2;
+  width:calc(50% - 36px);
+  background:rgba(10,12,28,.75);backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.08);border-radius:14px;
+  padding:12px 14px;
+  text-decoration:none;color:inherit;
+  transition:all .2s;
+  overflow:hidden;
+  display:flex;flex-direction:column;gap:6px;
+}
+.trail-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:var(--cc,#6366f1);border-radius:14px 14px 0 0;
+}
+.trail-card:hover:not(.card-locked){
+  transform:translateY(-3px);
+  border-color:rgba(255,255,255,.18);
+  box-shadow:0 12px 32px rgba(0,0,0,.5),0 0 24px rgba(139,92,246,.15);
+}
+.trail-card.card-completed{
+  border-color:rgba(34,197,94,.3);
+  background:rgba(6,20,14,.8);
+}
+.trail-card.card-current{
+  border-color:rgba(99,102,241,.5);
+  background:rgba(8,10,28,.9);
+  box-shadow:0 0 32px rgba(99,102,241,.2),0 0 64px rgba(99,102,241,.08);
+}
+.trail-card.card-locked{
+  opacity:.4;cursor:not-allowed;
+}
+
+/* card inner */
+.card-head{display:flex;align-items:center;gap:8px}
+.card-num{
+  width:22px;height:22px;border-radius:50%;
+  background:var(--cc,#6366f1);color:#000;
+  font-size:10px;font-weight:800;font-family:var(--font-logo);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.card-emoji{font-size:16px;flex-shrink:0}
+.card-name{font-weight:700;font-size:13px;color:#f1f5f9;flex:1;line-height:1.2}
+.card-state-badge{font-size:9px;font-family:var(--font-mono);color:var(--cc,#6366f1);opacity:.75;flex-shrink:0}
+.card-topics{display:flex;flex-direction:column;gap:2px}
+.card-topic{
+  font-size:10px;color:rgba(255,255,255,.42);
+  font-family:var(--font-mono);line-height:1.4;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.card-topic.tdone{color:rgba(34,197,94,.6);text-decoration:line-through}
+.card-footer{display:flex;align-items:center;gap:6px;margin-top:2px}
+.card-foot-dot{width:5px;height:5px;border-radius:50%;background:var(--cc,#6366f1);flex-shrink:0}
+.card-foot-text{font-size:9px;font-family:var(--font-mono);color:rgba(255,255,255,.28);letter-spacing:.5px}
+.card-now-badge{
+  font-size:9px;font-family:var(--font-mono);
+  color:var(--cc,#6366f1);
+  background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.3);
+  border-radius:4px;padding:1px 5px;letter-spacing:.5px;
+}
+
+/* node dot in center between cards */
+.trail-node{
+  position:absolute;left:50%;transform:translateX(-50%);
+  z-index:8;
+  display:flex;align-items:center;justify-content:center;
+}
+.tn-circle{
+  border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:12px;line-height:1;color:#fff;font-weight:700;
+  position:relative;flex-shrink:0;
+}
+.tn-circle.tc-completed{
+  width:32px;height:32px;
+  background:radial-gradient(circle at 35% 35%,#4ade80,#15803d);
+  border:2px solid #86efac;
+  box-shadow:0 0 16px rgba(34,197,94,.5);
+}
+.tn-circle.tc-current{
+  width:38px;height:38px;
+  background:radial-gradient(circle at 35% 35%,#818cf8,#3730a3);
+  border:2px solid #a5b4fc;
+  box-shadow:0 0 20px rgba(99,102,241,.7),0 0 40px rgba(99,102,241,.3);
+  animation:nodeFloat 2s ease-in-out infinite;
+}
+.tn-circle.tc-unlocked{
+  width:28px;height:28px;
+  background:radial-gradient(circle at 35% 35%,rgba(139,92,246,.5),rgba(79,70,229,.5));
+  border:1.5px solid rgba(139,92,246,.6);
+}
+.tn-circle.tc-locked{
+  width:24px;height:24px;
+  background:#0f1020;border:1.5px solid #2d2f50;
+  opacity:.5;font-size:10px;
+}
+.tn-pulse{
+  position:absolute;border-radius:50%;
+  border:2px solid rgba(99,102,241,.5);
+  width:52px;height:52px;
+  animation:ringPulse 2s ease-out infinite;
+}
+
+/* ── Right Sidebar ────────────────────────────────────────────── */
+.sb-section{margin-bottom:12px}
+
+/* player card */
+.player-card{
+  background:linear-gradient(135deg,rgba(99,102,241,.12),rgba(139,92,246,.08));
+  border:1px solid rgba(139,92,246,.25);border-radius:16px;padding:14px;
+}
+.player-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.player-avatar{
+  width:42px;height:42px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,#6366f1,#a855f7);
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;font-weight:900;color:#fff;font-family:var(--font-logo);
+  box-shadow:0 0 16px rgba(99,102,241,.4);
+}
+.player-info .pname{font-weight:700;font-size:15px;color:#f1f5f9}
+.player-info .pmeta{font-size:11px;color:#7c6fff;font-family:var(--font-mono);margin-top:1px}
+.player-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pstat{text-align:center;background:rgba(255,255,255,.04);border-radius:8px;padding:7px 4px}
+.pstat-val{display:block;font-weight:700;font-size:14px;font-family:var(--font-logo)}
+.pstat-label{font-size:9px;color:rgba(255,255,255,.35);letter-spacing:.5px}
+
+/* journey ring */
+.ring-card{
+  background:rgba(255,255,255,.025);border:1px solid rgba(139,92,246,.18);
+  border-radius:16px;padding:14px;display:flex;flex-direction:column;align-items:center;
+}
+.ring-svg{width:90px;height:90px;margin-bottom:6px}
+.ring-label{font-size:10px;color:rgba(255,255,255,.35);font-family:var(--font-mono);letter-spacing:1px;margin-top:2px}
+.ring-cta{font-size:11px;color:#818cf8;margin-top:4px;font-weight:600}
+
+/* city progress bars */
+.cprog-card{
+  background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);
+  border-radius:16px;padding:12px 14px;
+}
+.cprog-title{font-size:10px;letter-spacing:2px;color:rgba(255,255,255,.28);font-family:var(--font-mono);margin-bottom:10px}
+.cprog-item{margin-bottom:9px}
+.cprog-item:last-child{margin-bottom:0}
+.cprog-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.cprog-emoji{font-size:13px;flex-shrink:0}
+.cprog-name{font-size:12px;color:rgba(255,255,255,.6);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cprog-pct{font-size:11px;font-weight:700;font-family:var(--font-logo);flex-shrink:0}
+.cprog-track{height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.cprog-fill{height:100%;border-radius:2px;transition:width .8s cubic-bezier(.4,0,.2,1)}
+
+/* legend */
+.legend-card{
+  background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);
+  border-radius:14px;padding:11px 14px;
+}
+.legend-title{font-size:10px;letter-spacing:2px;color:rgba(255,255,255,.28);font-family:var(--font-mono);margin-bottom:8px}
+.legend-row{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:11px;color:rgba(255,255,255,.5)}
+.ldot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* today plan */
+.today-card{
+  background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.2);
+  border-radius:14px;padding:12px 14px;
+}
+.today-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.today-head-label{font-size:10px;letter-spacing:2px;color:rgba(255,255,255,.28);font-family:var(--font-mono)}
+.today-head-count{font-size:12px;font-weight:700;color:#818cf8;font-family:var(--font-logo)}
+.today-topic{display:flex;align-items:center;gap:7px;padding:4px 0;font-size:11px;color:rgba(255,255,255,.55)}
+.today-topic.tdone{color:rgba(34,197,94,.7)}
+.tdot{width:5px;height:5px;border-radius:50%;background:rgba(99,102,241,.5);flex-shrink:0}
+.tdot.tdone{background:#22c55e}
+.today-actions{display:flex;gap:7px;margin-top:10px}
+.today-btn{
+  flex:1;padding:7px;border-radius:8px;font-size:11px;font-family:var(--font);
+  cursor:pointer;transition:all .2s;text-align:center;text-decoration:none;
+  border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.07);color:#ef4444;
+}
+.today-btn.schedule-btn{
+  border-color:rgba(99,102,241,.3);background:rgba(99,102,241,.07);color:#818cf8;
+}
+
+/* sidebar note */
+.sb-note{
+  padding:8px 12px;background:rgba(99,102,241,.07);
+  border:1px solid rgba(99,102,241,.2);border-radius:10px;
+  font-size:11px;color:#818cf8;line-height:1.5;margin-bottom:10px;
+}
+
+/* Responsive */
+@media(max-width:900px){
+  .dashboard-layout{flex-direction:column;height:auto;overflow:visible}
+  .sidebar-pane{flex:none;min-width:0;max-width:100%;border-left:none;border-top:1px solid rgba(139,92,246,.15);width:100%}
+  .resize-handle{display:none}
+  .trail-card{width:calc(50% - 28px)}
+}
+@media(max-width:600px){
+  .trail-row{flex-direction:column;align-items:flex-start;min-height:auto;padding:6px 0}
+  .trail-connector{display:none}
+  .trail-node{position:static;transform:none;margin-bottom:6px}
+  .trail-card{width:100%;margin:0 !important}
+  .adv-compass{display:none}
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-layout" id="dashLayout">
+
+    <!-- ═══════════════════════════════════
+         LEFT — ADVENTURE TRAIL
+    ════════════════════════════════════ -->
+    <div class="trail-pane" id="mapPane">
+      <div class="adventure-canvas">
+
+        <!-- Stars background -->
+        <div class="stars-layer" id="starsLayer"></div>
+
+        <!-- Faint India ghost silhouette (7% opacity atmosphere) -->
+        <svg class="india-ghost" viewBox="50 30 420 700" xmlns="http://www.w3.org/2000/svg">
+          <path fill="rgba(139,92,246,1)" d="M 213.4 47.2 L 232.4 75.0 L 230.6 94.3 L 237.6 106.4 L 237.0 118.5
+            L 224.4 115.3 L 229.3 141.4 L 246.6 156.4 L 271.1 173.0 L 259.9 183.7
+            L 253.1 205.9 L 270.2 214.8 L 286.8 226.4 L 309.8 239.7 L 333.9 242.8
+            L 344.1 254.8 L 357.7 257.1 L 378.9 262.6 L 393.6 262.2 L 395.6 252.8
+            L 393.3 237.8 L 394.7 227.6 L 405.4 222.6 L 406.9 241.3 L 423.3 255.0
+            L 434.4 251.3 L 449.3 252.9 L 463.6 252.2 L 464.9 237.6 L 457.7 230.1
+            L 471.9 227.1 L 488.0 209.5 L 508.3 194.4 L 523.1 200.2 L 535.6 190.3
+            L 543.9 205.0 L 537.9 214.9 L 557.0 218.5 L 558.3 227.4 L 552.1 231.8
+            L 553.5 246.4 L 541.0 242.1 L 518.1 258.4 L 518.7 272.0 L 508.9 291.8
+            L 508.0 303.4 L 500.2 322.9 L 486.4 317.5 L 485.7 342.0 L 481.7 350.1
+            L 483.6 360.1 L 474.9 365.7 L 465.6 328.2 L 460.8 328.3 L 457.9 343.4
+            L 448.2 331.1 L 453.7 317.6 L 461.6 316.3 L 469.7 296.2 L 459.5 292.2
+            L 443.2 292.5 L 426.4 289.3 L 424.8 272.8 L 416.4 271.7 L 402.5 261.4
+            L 396.2 277.5 L 409.0 290.0 L 397.9 298.9 L 394.0 307.5 L 404.9 313.8
+            L 401.9 328.1 L 408.0 345.9 L 410.7 365.4 L 408.2 374.0 L 396.2 373.7
+            L 374.5 378.7 L 375.5 396.5 L 366.1 410.5 L 340.7 426.4 L 321.0 454.3
+            L 307.7 469.2 L 290.2 484.7 L 290.2 495.6 L 281.4 501.4 L 265.5 509.9
+            L 257.3 511.2 L 252.0 529.2 L 255.6 560.0 L 256.6 579.6 L 249.1 602.1
+            L 249.0 642.4 L 239.9 643.5 L 231.9 661.6 L 237.2 669.4 L 221.2 676.1
+            L 215.2 692.2 L 208.2 699.0 L 191.5 676.9 L 183.3 643.7 L 176.5 619.8
+            L 170.4 608.6 L 161.0 585.9 L 156.6 556.3 L 153.6 541.5 L 137.6 509.0
+            L 130.2 463.1 L 125.0 432.8 L 125.0 404.1 L 121.6 382.0 L 96.0 396.1
+            L 83.5 393.3 L 60.5 364.6 L 69.0 356.0 L 63.8 346.8 L 43.1 326.7
+            L 54.9 310.9 L 93.6 310.9 L 90.1 290.6 L 80.2 278.6 L 78.2 260.4
+            L 66.7 249.7 L 86.1 224.9 L 106.6 226.7 L 125.0 201.9 L 136.1 177.9
+            L 153.2 154.1 L 152.9 137.2 L 167.9 123.5 L 153.7 111.9 L 147.6 95.8
+            L 141.4 75.1 L 150.0 64.9 L 176.7 70.7 L 196.4 67.1 Z"/>
+        </svg>
+
+        <!-- Header -->
+        <div class="adv-header">
+          <div class="adv-title-block">
+            <h1 class="adv-title">{{ roadmap.name|replace(' — Personalised','') }} <em>Journey</em></h1>
+            <span class="adv-subtitle">🏔 Kashmir → 🌅 Kanyakumari</span>
+            <div class="adv-motivation">
+              <p>Every step today brings you closer to your dream <strong>developer life.</strong></p>
+            </div>
+          </div>
+          <div class="adv-compass">
+            <span class="adv-compass-n">N</span>
+            🧭
+          </div>
+        </div>
+
+        <!-- ── Adventure Trail: vertical route with alternating cards ── -->
+        <div class="trail-cards-layer">
+          {% set cc = ['#6366f1','#22c55e','#f59e0b','#f97316','#ec4899','#8b5cf6','#14b8a6','#3b82f6','#10b981','#06b6d4','#a855f7'] %}
+          {% for city in roadmap.cities %}
+            {% set is_completed = user.completed_cities and city.id in user.completed_cities %}
+            {% set is_current   = city.id == user.current_city_id %}
+            {% set is_unlocked  = city.id == 1 or is_completed or (user.completed_cities and (city.id-1) in user.completed_cities) or user.current_city_id >= city.id %}
+            {% set c = cc[(city.id-1) % cc|length] %}
+            {% set done_count = city.topics|selectattr('id','in',user.completed_topics or [])|list|length %}
+
+            <div class="trail-row">
+              <!-- vertical connector (except first) -->
+              {% if not loop.first %}
+              <div class="trail-connector"></div>
+              {% endif %}
+
+              <!-- center node marker -->
+              <div class="trail-node">
+                {% if is_current %}
+                <div style="position:relative;display:flex;align-items:center;justify-content:center">
+                  <div class="tn-pulse"></div>
+                  <div class="tn-circle tc-current">{{ city.emoji }}</div>
+                </div>
+                {% elif is_completed %}
+                <div class="tn-circle tc-completed">✓</div>
+                {% elif is_unlocked %}
+                <div class="tn-circle tc-unlocked">{{ city.emoji }}</div>
+                {% else %}
+                <div class="tn-circle tc-locked">🔒</div>
+                {% endif %}
+              </div>
+
+              <!-- city card -->
+              <a href="{% if is_unlocked %}/city/{{ city.id }}{% else %}#{% endif %}"
+                 class="trail-card{% if is_completed %} card-completed{% elif is_current %} card-current{% elif not is_unlocked %} card-locked{% endif %}"
+                 style="--cc:{{ c }}"
+                 {% if not is_unlocked %}onclick="showToast('Complete previous cities to unlock {{ city.name }} 🔒','warning');return false"{% endif %}>
+
+                <div class="card-head">
+                  <span class="card-num" style="background:{{ c }}">{{ city.id }}</span>
+                  <span class="card-emoji">{{ city.emoji }}</span>
+                  <span class="card-name">{{ city.name }}</span>
+                  <span class="card-state-badge">{{ city.state }}</span>
+                  {% if is_current %}<span class="card-now-badge" style="--cc:{{ c }}">NOW</span>
+                  {% elif is_completed %}<span style="font-size:13px">✅</span>
+                  {% elif not is_unlocked %}<span style="font-size:12px;opacity:.5">🔒</span>{% endif %}
+                </div>
+
+                <div class="card-topics">
+                  {% for topic in city.topics[:3] %}
+                  <span class="card-topic{% if topic.id in (user.completed_topics or []) %} tdone{% endif %}">
+                    {{ '✓' if topic.id in (user.completed_topics or []) else '·' }} {{ topic.name }}
+                  </span>
+                  {% endfor %}
+                  {% if city.topics|length > 3 %}
+                  <span class="card-topic" style="color:rgba(255,255,255,.22)">+{{ city.topics|length - 3 }} more topics</span>
+                  {% endif %}
+                </div>
+
+                {% if is_current %}
+                <div class="card-footer">
+                  <span class="card-foot-dot" style="background:{{ c }}"></span>
+                  <span class="card-foot-text" style="color:rgba(255,255,255,.4)">{{ done_count }}/{{ city.topics|length }} done · +{{ city.id * 50 }} XP available</span>
+                </div>
+                {% elif is_completed %}
+                <div class="card-footer">
+                  <span class="card-foot-dot" style="background:#22c55e"></span>
+                  <span class="card-foot-text" style="color:rgba(34,197,94,.5)">COMPLETED · +{{ city.id * 100 }} XP earned</span>
+                </div>
+                {% elif is_unlocked %}
+                <div class="card-footer">
+                  <span class="card-foot-dot" style="background:{{ c }};opacity:.4"></span>
+                  <span class="card-foot-text">{{ city.topics|length }} topics · +{{ city.id * 100 }} XP</span>
+                </div>
+                {% else %}
+                <div class="card-footer">
+                  <span class="card-foot-dot" style="background:#334155"></span>
+                  <span class="card-foot-text">Locked — complete previous city</span>
+                </div>
+                {% endif %}
+
+              </a>
+            </div>
+          {% endfor %}
+        </div>
+        <!-- ── End Trail ── -->
+
+      </div><!-- /.adventure-canvas -->
+    </div><!-- /.trail-pane -->
+
+    <div class="resize-handle" id="resizeHandle"><div class="resize-handle-bar"></div></div>
+
+    <!-- ═══════════════════════════════════
+         RIGHT — PROGRESS PANEL
+    ════════════════════════════════════ -->
+    <aside class="sidebar-pane" id="sidebarPane">
+
+      {% if roadmap.custom_note %}
+      <div class="sb-note">✨ {{ roadmap.custom_note }}</div>
+      {% endif %}
+
+      <!-- Player Card -->
+      <div class="sb-section">
+        <div class="player-card">
+          <div class="player-top">
+            <div class="player-avatar">{{ user.name[0]|upper }}</div>
+            <div class="player-info">
+              <div class="pname">{{ user.name }}</div>
+              <div class="pmeta">{{ user.xp }} XP · LVL {{ user.level }}</div>
+            </div>
+          </div>
+          <div class="player-stats">
+            <div class="pstat">
+              <span class="pstat-val" style="color:#f59e0b">🔥 {{ user.streak }}</span>
+              <span class="pstat-label">STREAK</span>
+            </div>
+            <div class="pstat">
+              <span class="pstat-val" style="color:#22c55e">{{ user.completed_cities|length }}/{{ roadmap.cities|length }}</span>
+              <span class="pstat-label">CITIES</span>
+            </div>
+            <div class="pstat">
+              <span class="pstat-val" style="color:#818cf8">{{ user.completed_topics|length }}/{{ stats.total_topics }}</span>
+              <span class="pstat-label">TOPICS</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Journey Ring -->
+      <div class="sb-section">
+        <div class="ring-card">
+          {% set pct = stats.progress_pct %}
+          {% set r = 36 %}
+          {% set circ = (2 * 3.14159 * r)|round(2) %}
+          {% set offset = (circ * (1 - pct / 100))|round(2) %}
+          <svg class="ring-svg" viewBox="0 0 100 100">
+            <defs>
+              <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#6366f1"/>
+                <stop offset="100%" stop-color="#a855f7"/>
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r="{{ r }}" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="8"/>
+            <circle cx="50" cy="50" r="{{ r }}" fill="none"
+                    stroke="url(#rg)" stroke-width="8"
+                    stroke-dasharray="{{ circ }}" stroke-dashoffset="{{ offset }}"
+                    stroke-linecap="round" transform="rotate(-90 50 50)"/>
+            <text x="50" y="46" text-anchor="middle" fill="#fff" font-size="17" font-weight="900" font-family="Orbitron,monospace">{{ pct }}%</text>
+            <text x="50" y="60" text-anchor="middle" fill="rgba(255,255,255,.35)" font-size="8" font-family="monospace">JOURNEY</text>
+          </svg>
+          <div class="ring-label">OVERALL PROGRESS</div>
+          <div class="ring-cta">Keep Going! 🚀</div>
+        </div>
+      </div>
+
+      <!-- City Progress Bars -->
+      <div class="sb-section">
+        <div class="cprog-card">
+          <div class="cprog-title">CITY PROGRESS</div>
+          {% set pc = ['#6366f1','#22c55e','#f59e0b','#f97316','#ec4899','#8b5cf6','#14b8a6','#3b82f6','#10b981','#06b6d4','#a855f7'] %}
+          {% for city in roadmap.cities %}
+            {% set cd = city.topics|selectattr('id','in',user.completed_topics or [])|list|length %}
+            {% set ct = city.topics|length %}
+            {% set cp = (cd / ct * 100)|int if ct > 0 else 0 %}
+            {% set pcol = pc[(loop.index0) % pc|length] %}
+            <div class="cprog-item">
+              <div class="cprog-head">
+                <span class="cprog-emoji">{{ city.emoji }}</span>
+                <span class="cprog-name">{{ city.name }}</span>
+                <span class="cprog-pct" style="color:{{ pcol }}">{{ cp }}%</span>
+              </div>
+              <div class="cprog-track">
+                <div class="cprog-fill" style="width:{{ cp }}%;background:{{ pcol }}"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div class="sb-section">
+        <div class="legend-card">
+          <div class="legend-title">LEGEND</div>
+          <div class="legend-row"><span class="ldot" style="background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.6)"></span>Completed</div>
+          <div class="legend-row"><span class="ldot" style="background:#6366f1;box-shadow:0 0 8px rgba(99,102,241,.8)"></span>Current City</div>
+          <div class="legend-row"><span class="ldot" style="background:rgba(139,92,246,.5);border:1px solid rgba(139,92,246,.6)"></span>Upcoming</div>
+          <div class="legend-row"><span class="ldot" style="background:#0f1020;border:1px solid #2d2f50"></span>Locked</div>
+        </div>
+      </div>
+
+      <!-- Today's Plan -->
+      <div class="sb-section">
+        <div class="today-card">
+          <div class="today-head">
+            <span class="today-head-label">TODAY'S PLAN</span>
+            {% if stats.today_schedule and stats.today_schedule.total > 0 %}
+            <span class="today-head-count">{{ stats.today_schedule.done|length }}/{{ stats.today_schedule.total }}</span>
+            {% endif %}
+          </div>
+          {% if stats.today_schedule and stats.today_schedule.total > 0 %}
+            {% set rm_topics = {} %}
+            {% for c in roadmap.cities %}{% for t in c.topics %}{% if rm_topics.update({t.id:{'name':t.name,'city':c.name}}) %}{% endif %}{% endfor %}{% endfor %}
+            {% for tid in stats.today_schedule.topic_ids %}
+              {% set t = rm_topics.get(tid) %}
+              {% if t %}
+              <div class="today-topic{% if tid in (user.completed_topics or []) %} tdone{% endif %}">
+                <span class="tdot{% if tid in (user.completed_topics or []) %} tdone{% endif %}"></span>
+                {{ t.name }}
+                {% if tid in (user.completed_topics or []) %}<span style="color:#22c55e;margin-left:auto">✓</span>{% endif %}
+              </div>
+              {% endif %}
+            {% endfor %}
+          {% else %}
+          <div style="font-size:11px;color:rgba(255,255,255,.28);padding:4px 0">No topics scheduled today</div>
+          {% endif %}
+          <div class="today-actions">
+            <button class="today-btn" onclick="triggerBurnout()">😮‍💨 Burnt out?</button>
+            <a href="/schedule" class="today-btn schedule-btn">📅 Schedule</a>
+          </div>
+        </div>
+      </div>
+
+      <a href="/chat" class="btn btn-teal btn-full" style="margin-top:4px;background:rgba(99,102,241,.15);border-color:rgba(99,102,241,.4);color:#818cf8">🤖 Ask AI Coach</a>
+
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Stars generator ───────────────────────────────────────── */
+(function(){
+  var layer = document.getElementById('starsLayer');
+  if(!layer) return;
+  var sizes = [1,1,1,2,2,3];
+  for(var i=0;i<120;i++){
+    var s = document.createElement('div');
+    s.className = 'star';
+    var sz = sizes[Math.floor(Math.random()*sizes.length)];
+    var delay = (Math.random()*5).toFixed(1);
+    var dur   = (2+Math.random()*4).toFixed(1);
+    var minO  = (.08+Math.random()*.1).toFixed(2);
+    var maxO  = (.4+Math.random()*.5).toFixed(2);
+    s.style.cssText = 'width:'+sz+'px;height:'+sz+'px;top:'+Math.random()*100+'%;left:'+Math.random()*100+'%;'+
+      '--d:'+dur+'s;--delay:-'+delay+'s;--min:'+minO+';--max:'+maxO;
+    layer.appendChild(s);
+  }
+})();
+
+/* ── Floating particles ────────────────────────────────────── */
+(function(){
+  var canvas = document.querySelector('.adventure-canvas');
+  if(!canvas) return;
+  var colors = ['rgba(99,102,241,.5)','rgba(139,92,246,.4)','rgba(168,85,247,.4)','rgba(59,130,246,.3)','rgba(6,182,212,.3)'];
+  for(var i=0;i<18;i++){
+    var p = document.createElement('div');
+    p.className = 'particle';
+    var sz = 2+Math.floor(Math.random()*4);
+    var dur = (5+Math.random()*8).toFixed(1);
+    var delay = (Math.random()*10).toFixed(1);
+    p.style.cssText = 'width:'+sz+'px;height:'+sz+'px;bottom:'+(Math.random()*60)+'%;left:'+(Math.random()*95)+'%;'+
+      'background:'+colors[Math.floor(Math.random()*colors.length)]+';'+
+      '--pd:'+dur+'s;--pdelay:-'+delay+'s';
+    canvas.appendChild(p);
+  }
+})();
+
+/* ── Resize handle ─────────────────────────────────────────── */
+(function(){
+  var handle = document.getElementById('resizeHandle');
+  var mapPane = document.getElementById('mapPane');
+  var layout  = document.getElementById('dashLayout');
+  if(!handle||!mapPane||!layout) return;
+  var dragging=false,startX=0,startW=0;
+  handle.addEventListener('mousedown',function(e){
+    dragging=true;startX=e.clientX;startW=mapPane.getBoundingClientRect().width;
+    handle.classList.add('dragging');document.body.style.cursor='col-resize';document.body.style.userSelect='none';
+  });
+  document.addEventListener('mousemove',function(e){
+    if(!dragging)return;
+    var total=layout.getBoundingClientRect().width;
+    var nw=Math.min(Math.max(startW+(e.clientX-startX),360),total*.82);
+    mapPane.style.flex='0 0 '+nw+'px';
+  });
+  document.addEventListener('mouseup',function(){
+    if(!dragging)return;
+    dragging=false;handle.classList.remove('dragging');
+    document.body.style.cursor='';document.body.style.userSelect='';
+  });
+})();
+
+/* ── Burnout ───────────────────────────────────────────────── */
+async function triggerBurnout(){
+  var msg=prompt("How are you feeling?","I'm feeling burnt out today");
+  if(msg===null)return;
+  var r=await fetch('/api/schedule/burnout',{
+    method:'POST',
+    headers:Object.assign({},authHeaders(),{'Content-Type':'application/json'}),
+    body:JSON.stringify({message:msg||"I'm feeling burnt out today"})
+  });
+  var d=await r.json();
+  if(d.success){showToast(d.message,'info');setTimeout(function(){location.reload()},1500);}
+}
+</script>
+{% endblock %}
